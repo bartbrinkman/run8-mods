@@ -1,8 +1,8 @@
 # The command API
 
-`R8Hook.dll` has a small command interface for tools and tests. A program on the same PC can use it to read the running game, move its camera, take screenshots, start sessions and drive trains.
+`R8Hook.dll` has a small command interface for tools and tests. With it, a program on the same PC can read the running game, move its camera, take screenshots, start sessions and drive trains.
 
-The interface is **off by default**. The mod does not need it.
+The interface is **off by default**. The mod works without it.
 
 ## Turn it on
 
@@ -15,12 +15,12 @@ The interface is **off by default**. The mod does not need it.
 
 3. Start Run8. The log `run8hook.log` now shows `listening on 8795`.
 
-> **Warning:** Any program on your PC can use this port while it is on. It can read and change the game, and the `cs` command runs C# code inside the game. Turn it on only when you use it.
+> **Warning:** While the port is on, any program on your PC can use it. Such a program can read and change the game, and the `cs` command runs C# code inside the game. Turn the port on only when you use it.
 
 ## How to talk to it
 
 - Connect with TCP to `127.0.0.1`, port `8795`. The hook listens only on this local address, so nothing outside your PC can reach it.
-- To use another port, set the environment variable `R8HOOK_PORT` before you start Run8. This lets a second copy of Run8 run with its own port.
+- To use another port, set the environment variable `R8HOOK_PORT` before you start Run8. A second copy of Run8 can then run with its own port.
 - Send one command per line, in ASCII, ended by a newline (`\n`).
 - The hook answers each line with one line. A good answer starts with `ok`. An error starts with `err`.
 - One connection can carry many commands. The hook handles one connection at a time.
@@ -57,11 +57,11 @@ print(hook('ping', 'trains'))
 
 ## Places in the world
 
-Run8 divides each region into tiles. A place is a tile (`tx`, `tz`) and a position in that tile, in meters: `x` east, `y` up, `z` south. Angles are in degrees. A pitch of `-90` looks straight down. A yaw of `0` looks north.
+Run8 divides each region into tiles. A place is a tile (`tx`, `tz`) and a position in that tile, in meters: `x` east, `y` up, `z` south. Angles are in degrees. A pitch of `-90` looks straight down, and a yaw of `0` looks north.
 
 ## Commands
 
-The game's names in these commands, such as `JDP` or `CVP`, are the obfuscated names that the mod uses.
+The commands use the game's obfuscated names, such as `JDP` or `CVP`, the same names that the mod uses.
 
 ### General
 
@@ -124,12 +124,12 @@ The game's names in these commands, such as `JDP` or `CVP`, are the obfuscated n
 
 | Command | Answer |
 |---|---|
-| `beds` | Switches: Ballast Blend: on or off, and how many tiles it changed. |
+| `beds` | Switches: Ballast Blend: on or off, and the number of tiles that it changed. |
 | `beds on|off` | Turns it on or off, the same as the menu. |
 | `blades [on|off]` | Switches: Points and Guard Rails: its state, or turns it on or off. |
 | `relief [on|off]` | Ground Texture Occlusion: its state, or turns it on or off. |
 | `ss [off|2|3|4]` | Supersampling: its state, or sets it. |
-| `tscx` | TSC-X: on or off, its levers' values and pressed buttons. |
+| `tscx` | TSC-X: on or off, the values of its levers, and the buttons that are pressed. |
 
 ### Any value in the game
 
@@ -162,7 +162,7 @@ These commands use a **path** to a field or property:
 |---|---|
 | `cs <file.cs>` | Compiles the file inside the running game and calls its `R8Snippet.Run()`, which returns a string, on the game's thread. The path must not contain spaces. |
 
-A snippet can reference the game's executable and the .NET Framework. It reaches the hook's helpers through `R8Hook.Hook` by reflection. A minimal snippet:
+A snippet can reference the game's executable and the .NET Framework. It reaches the hook's helpers through `R8Hook.Hook`, by reflection. Here is a minimal snippet:
 
 ```csharp
 using System;
@@ -176,4 +176,4 @@ public static class R8Snippet {
 }
 ```
 
-The game's process does not see the environment of the program that sends the command. To pass values to a snippet, write them to a file that it reads.
+The game's process does not see the environment of the program that sends the command. To pass values to a snippet, write them to a file, and let the snippet read the file.
