@@ -68,14 +68,6 @@ Run8 draws the ballast as a flat picture. The mod gives it depth: the stones sta
 
 ![Ballast, without and with Ground Texture Occlusion](screenshots/ground-occlusion-ballast-v2.jpg)
 
-## Heat Shimmer
-
-Run8 shows no hot air. The mod makes the air over a locomotive's radiators and exhaust stacks waver, so the scene behind it moves a little. You see it on locomotives within 1000 m of the camera.
-
-- It starts when the engine starts, at the same time as the exhaust smoke.
-- It is stronger and rises faster when the engine works harder.
-- The air from the exhaust stacks starts at the top of the stack.
-
 ## Bart's UI Style
 
 The mod gives Run8's menus, windows and messages a dark, flat look with the Sofia Sans font. It also changes some menus:
