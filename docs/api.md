@@ -124,10 +124,12 @@ The game's names in these commands, such as `JDP` or `CVP`, are the obfuscated n
 
 | Command | Answer |
 |---|---|
-| `beds` | Turnout Beds: on or off, and how many tiles, meshes and triangles it changed. |
-| `beds on\|off` | Turns Turnout Beds on or off, the same as the menu. |
-| `wires` | Power Lines: its state. |
-| `wires on\|off` | Turns Power Lines on or off, the same as the menu. |
+| `beds` | Switches: Ballast Blend: on or off, and how many tiles it changed. |
+| `beds on|off` | Turns it on or off, the same as the menu. |
+| `blades [on|off]` | Switches: Points and Guard Rails: its state, or turns it on or off. |
+| `relief [on|off]` | Ground Texture Occlusion: its state, or turns it on or off. |
+| `ss [off|2|3|4]` | Supersampling: its state, or sets it. |
+| `tscx` | TSC-X: on or off, its levers' values and pressed buttons. |
 
 ### Any value in the game
 

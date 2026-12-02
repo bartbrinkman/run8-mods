@@ -2,3 +2,5 @@ out/
 *.obj
 *.exp
 *.lib
+pkg/
+*.zip

@@ -27,12 +27,8 @@
 //   call <type> <method>[:<return type>] [args] -> ok <result>   a static method, the overload the arguments parse as
 //   stations                              -> ok day <d> | <i> <name> m <metres> low=.. storm=.. .. stormnow <bool> | ..
 //   today <i|near|all> key=value ..       -> ok ..   today's weather of stations (FZP.K[i].V[day]), the WX mode Auto, FZP.I
-//   veil on|off                           -> ok ..   our Options > Graphics > Fence Veil (on by default, R8Hook.ini): the
-//                                            .tx8 of R8Hook\veil in the game's texture caches in memory, models repointed
 //   beds [on|off]                         -> ok ..   our Options > Graphics > Turnout Beds (on by default, R8Hook.ini
 //                                            beds=0): the port's merged turnout beds (tools/r8bedexport.js) in the loaded tiles
-//   wires [on|off]                        -> ok ..   our Options > Graphics > Power Lines (on by default, R8Hook.ini): the
-//                                            .rn8 of R8Hook\wires\<region> into the loaded tiles' scenery (XNP.DL)
 // The game's names (cache/decompiled): CVP.I (RDP) .L the camera (GA): WL the unit it rides (null: free), TileXZ its
 // tile, D its place in the tile, QP pitch / yaw / roll in radians, HP its free-flight speed, XP orbiting; VYP.FP the
 // game (RS) whose bool V asks for a screenshot at the end of the next frame (RS.cs:2548, 2977).
@@ -45,9 +41,10 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Collections.Generic;
 
 namespace R8Hook {
-  public static class Hook {
+  public static partial class Hook {
     const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     static string dir = "";
     static readonly System.Collections.Generic.List<string> watchLog = new System.Collections.Generic.List<string>();
@@ -57,16 +54,17 @@ namespace R8Hook {
       Log("started in " + Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName));
       LoadNames();
 #if PUBLIC
-      // the public build (github.com/bartbrinkman/run8-mods; Bart, 2026-11-19): no Fence Veil (its textures are the game's
-      // own, rebuilt: not handed out), and the command port only when R8Hook.ini says control=1
+      // the public build (github.com/bartbrinkman/run8-mods): the command port only when R8Hook.ini
+      // says control=1
       if (IniIs("control", "1")) new Thread(Serve) { IsBackground = true, Name = "R8Hook" }.Start();
       else Log("command port off (R8Hook.ini: control=1 to turn it on)");
 #else
       new Thread(Serve) { IsBackground = true, Name = "R8Hook" }.Start();
-      new Thread(VeilLoop) { IsBackground = true, Name = "R8Hook veil" }.Start();
 #endif
-      new Thread(WiresLoop) { IsBackground = true, Name = "R8Hook wires" }.Start();
       new Thread(BedsLoop) { IsBackground = true, Name = "R8Hook beds" }.Start();
+#if GFX
+      new Thread(GfxLoop) { IsBackground = true, Name = "R8Hook graphics" }.Start();   // Bart's Highball: R8Gfx.cs, R8Relief.cs
+#endif
       return 0;
     }
 
@@ -132,10 +130,14 @@ namespace R8Hook {
         : p.IsDefined(typeof(ParamArrayAttribute), false) ? "params" : R8Type(p.ParameterType));
       return R8Obf.Replace(R8Type(m.ReturnType) + "(" + string.Join(",", ps) + ")", "T");
     }
+    // the map compiled into the dll (build.cmd: cache/notes/R8Hook.names, tools/r8names.py --hook); a file beside the exe
+    // only when the dll has none
     static void LoadNames() {
-      var p = Path.Combine(dir, "R8Hook.names");
-      if (!File.Exists(p)) return;
-      foreach (var line in File.ReadAllLines(p)) {
+      string[] lines = null;
+      using (var s = typeof(Hook).Assembly.GetManifestResourceStream("R8Hook.names"))
+        if (s != null) using (var r = new StreamReader(s)) lines = r.ReadToEnd().Split(new[] { (char)13, (char)10 }, StringSplitOptions.RemoveEmptyEntries);
+      if (lines == null) { var p = Path.Combine(dir, "R8Hook.names"); if (!File.Exists(p)) return; lines = File.ReadAllLines(p); }
+      foreach (var line in lines) {
         var w = line.Split(' ');
         if (w.Length == 3 && w[0] == "C") { NC[w[1]] = w[2]; NCB[w[2]] = w[1]; }
         else if (w.Length == 5 && w[0] == "S") {                          // a method pair with its signature (R8Sig's form)
@@ -197,6 +199,27 @@ namespace R8Hook {
       FieldInfo f = null;
       for (var b = t; b != null && f == null; b = b.BaseType) f = b.GetFields(Any | BindingFlags.DeclaredOnly).FirstOrDefault(x => Is(x, name));
       if (f == null) throw new Exception(t.Name + "." + name + " not found"); return f; }
+    // the game's free camera at a tile and place (the cam command; cab's move to the train)
+    static void CamTo(int tx, int tz, float cx, float cy, float cz, double pitch, double yaw) {
+        var cam = Camera(); var ct = cam.GetType();
+        var tileProp = ct.GetProperty("TileXZ", Any);
+        F(ct, "WL").SetValue(cam, null);                                    // free: riding nothing
+        F(ct, "XP").SetValue(cam, false);                                   // not orbiting (GA.CV's free branch)
+        F(ct, "DP").SetValue(cam, true);                                    // flying: on foot (DP false) RDP sets D.Y to the
+                                                                            // ground + 1.803 each frame (XNP.DL, IL 756745)
+        tileProp.SetValue(cam, Activator.CreateInstance(tileProp.PropertyType, new object[] { tx, tz }), null);
+        var vt = F(ct, "D").FieldType;
+        F(ct, "D").SetValue(cam, V3(vt, cx, cy, cz));
+        F(ct, "HP").SetValue(cam, V3(vt, 0, 0, 0));                         // no free-flight speed left over
+        F(ct, "QP").SetValue(cam, V3(vt, (float)(pitch * Math.PI / 180), (float)(yaw * Math.PI / 180), 0));
+        // the region's known tiles re-centered on the new tile, as QNP.IL does when the camera leaves them
+        // (QNP.cs:756-765: QL(TileXZ, 62)); without it a jump beyond 62 tiles finds no tiles to stream
+        var qnp = T("A.QNP");
+        qnp.GetMethods(Any).First(m => Is(m, "QL") && m.ReturnType == typeof(void) && m.GetParameters().Select(x => x.ParameterType).SequenceEqual(new[] { tileProp.PropertyType, typeof(int) }))
+          .Invoke(null, new[] { tileProp.GetValue(cam, null), (object)62 });
+        F(ct, "LP").SetValue(cam, true);                                    // and the near tiles rebuilt on the next frame, as
+                                                                            // on a tile change (QNP: LP -> F.Clear, BL, IL, SL)
+    }
     static object Camera() {
       var game = F(T("A.CVP"), "I").GetValue(null);
       if (game == null) throw new Exception("no session (CVP.I)");
@@ -359,295 +382,31 @@ namespace R8Hook {
       return sb.ToString();
     }
 
-    // veil: the fence textures of tools/r8veil.py build (R8Hook\veil beside the exe) put in the game's texture caches in
-    // memory, its files untouched. Our "Fence Veil" in its Options > Graphics menu, on unless unchecked (R8Hook.ini
-    // veil=0), applied whenever a session is up (VeilLoop). A cache (IX: JDP.H, XNP.P, QNP.J, PVP.K, CA.Q) keys a file by
-    // IX.Q(string) then IX.H(string) (IX.cs:208, 726) and never disposes (IX.cs); a model keeps the texture it was given
-    // (MY.P, RZP.cs:354), so the loaded ones are repointed (RZP.G's JN, JN.J's MY) and the key holds the new one for
-    // models loaded later. Each mod file read once, by IX's own reader (IX.cs:284).
-    class RefEq : System.Collections.Generic.IEqualityComparer<object> {
-      public new bool Equals(object x, object y) { return ReferenceEquals(x, y); }
-      public int GetHashCode(object o) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o); }
-    }
-    class VeilEntry { public object Ix; public string Key; public object Old, New; }
-    static readonly System.Collections.Generic.List<VeilEntry> veiled = new System.Collections.Generic.List<VeilEntry>();
-    static readonly System.Collections.Generic.Dictionary<string, object> veilTex = new System.Collections.Generic.Dictionary<string, object>();
-    static readonly System.Collections.Generic.Dictionary<object, object> veilSwap = new System.Collections.Generic.Dictionary<object, object>(new RefEq());
-    static int veilAgain;                                                 // ticks left to repoint models added mid-swap
-    static object veilMenu, veilItem;                                     // the options menu our item is in; the item
-    static string VeilDir() { return Path.Combine(dir, "R8Hook", "veil"); }
-    static string VeilIni() { return Path.Combine(dir, "R8Hook.ini"); }
-    static bool VeilWanted() { return IniOn("veil"); }
-    static void VeilSave(bool on) { IniSave("veil", on); }
+    static string IniPath() { return Path.Combine(dir, "R8Hook.ini"); }
     // R8Hook.ini: key=0 turns one of ours off; on when absent
-    static bool IniOn(string key) { try { return !File.ReadAllLines(VeilIni()).Any(l => l.Trim() == key + "=0"); } catch { return true; } }
-    static bool IniIs(string key, string value) { try { return File.ReadAllLines(VeilIni()).Any(l => l.Trim() == key + "=" + value); } catch { return false; } }
+    static bool IniOn(string key) { try { return !File.ReadAllLines(IniPath()).Any(l => l.Trim() == key + "=0"); } catch { return true; } }
+    static bool IniIs(string key, string value) { try { return File.ReadAllLines(IniPath()).Any(l => l.Trim() == key + "=" + value); } catch { return false; } }
     static void IniSave(string key, bool on) {
       try {
-        var keep = File.Exists(VeilIni()) ? File.ReadAllLines(VeilIni()).Where(l => l.Trim().Length > 0 && !l.Trim().StartsWith(key + "=")).ToList() : new System.Collections.Generic.List<string>();
+        var keep = File.Exists(IniPath()) ? File.ReadAllLines(IniPath()).Where(l => l.Trim().Length > 0 && !l.Trim().StartsWith(key + "=")).ToList() : new System.Collections.Generic.List<string>();
         keep.Add(key + "=" + (on ? 1 : 0));
-        File.WriteAllText(VeilIni(), string.Join("\r\n", keep) + "\r\n");
+        File.WriteAllText(IniPath(), string.Join("\r\n", keep) + "\r\n");
       } catch (Exception e) { Log("R8Hook.ini: " + e.Message); }
     }
-    // the field of that name whose type is a list of elem (the obfuscator reuses names in a type)
-    static System.Collections.IEnumerable ListOf(object o, string name, string elem) {
-      var f = o.GetType().GetFields(Any).FirstOrDefault(x => Is(x, name) && x.FieldType.IsGenericType && CO(x.FieldType.GetGenericArguments()[0].Name) == elem);
-      if (f == null) throw new Exception(o.GetType().Name + "." + name + " (a list of " + elem + ") not found");
-      return (System.Collections.IEnumerable)f.GetValue(o);
-    }
-    static Type IX() { return T("A.IX"); }
-    static MethodInfo IXM(string n, Type rt) { return IX().GetMethods(Any).First(m => Is(m, n) && m.ReturnType == rt && m.GetParameters().Select(x => x.ParameterType).SequenceEqual(new[] { typeof(string) })); }
-    static System.Collections.Generic.List<object> VeilCaches() {
-      return new[] { "JDP.H", "XNP.P", "QNP.J", "PVP.K", "CA.Q" }.Select(s => {
-        var p = s.Split('.'); return T("A." + p[0]).GetFields(Any).First(x => Is(x, p[1]) && x.FieldType == IX()).GetValue(null);
-      }).Where(o => o != null).Distinct(new RefEq()).ToList();
-    }
-    static int Repoint(System.Collections.Generic.Dictionary<object, object> to) {
-      int n = 0;
-      foreach (var c in VeilCaches()) {
-        var models = (System.Collections.IDictionary)F(IX(), "L").GetValue(c);
-        System.Collections.Generic.List<object> ms; lock (models) ms = models.Values.Cast<object>().ToList();
-        foreach (var m in ms) foreach (var jn in ListOf(m, "G", "JN")) foreach (var my in ListOf(jn, "J", "MY")) {
-          var f = F(my.GetType(), "P"); var t = f.GetValue(my); object nt;
-          if (t != null && to.TryGetValue(t, out nt)) { f.SetValue(my, nt); n++; }
-        }
-      }
-      return n;
-    }
-    // the caches not veiled yet (some are made with a session: PVP.K, CA.Q)
-    static string VeilOn() {
-      var ix = IX(); var blank = F(ix, "G").GetValue(null);
-      var norm = IXM("Q", typeof(string)); var alias = IXM("H", typeof(string)); var read = IXM("Q", F(ix, "G").FieldType);
-      var vd = VeilDir();
-      if (!Directory.Exists(vd)) return "err no " + vd + " (python tools/r8veil.py build)";
-      var files = Directory.GetFiles(vd, "*.tx8", SearchOption.AllDirectories);
-      var caches = VeilCaches().Where(c => !veiled.Any(e => ReferenceEquals(e.Ix, c))).ToList();
-      if (caches.Count == 0) return "ok veiled";
-      var swap = new System.Collections.Generic.Dictionary<object, object>(new RefEq());
-      int inUse = 0, ahead = 0;
-      foreach (var p in files) {
-        var rel = p.Substring(vd.Length + 1);
-        object nt;
-        if (!veilTex.TryGetValue(p, out nt)) {
-          nt = read.Invoke(caches[0], new object[] { p.Substring(0, p.Length - 4) });
-          if (ReferenceEquals(nt, blank)) return "err " + rel + " not read (run8hook.log: the game's message)";
-          veilTex[p] = nt;
-        }
-        foreach (var c in caches) {
-          var key = (string)alias.Invoke(c, new object[] { (string)norm.Invoke(c, new object[] { rel }) });
-          var v = (System.Collections.IDictionary)F(ix, "V").GetValue(c);
-          lock (F(ix, "F").GetValue(c)) lock (v) {
-            // the models' names may differ in case from the file's: every key of it taken
-            var hit = v.Keys.Cast<string>().Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList();
-            foreach (var k in hit) { var old = v[k]; veiled.Add(new VeilEntry { Ix = c, Key = k, Old = old, New = nt }); swap[old] = nt; v[k] = nt; inUse++; }
-            if (hit.Count == 0) { veiled.Add(new VeilEntry { Ix = c, Key = key, Old = null, New = nt }); v[key] = nt; ahead++; }
-          }
-        }
-      }
-      foreach (var kv in swap) veilSwap[kv.Key] = kv.Value;
-      veilAgain = 3;
-      return "ok " + files.Length + " textures, " + caches.Count + " caches: " + inUse + " in use, " + ahead + " ahead of their load, " + Repoint(swap) + " model parts";
-    }
-    static string VeilOff() {
-      if (veiled.Count == 0) return "ok not veiled";
-      var ix = IX(); var read = IXM("Q", F(ix, "G").FieldType);
-      var back = new System.Collections.Generic.Dictionary<object, object>(new RefEq());
-      foreach (var e in veiled) {
-        var v = (System.Collections.IDictionary)F(ix, "V").GetValue(e.Ix);
-        var old = e.Old ?? read.Invoke(e.Ix, new object[] { e.Key });            // not loaded when veiled: the game's file now
-        lock (F(ix, "F").GetValue(e.Ix)) lock (v) v[e.Key] = old;
-        back[e.New] = old;
-      }
-      int parts = Repoint(back), keys = veiled.Count;
-      veiled.Clear(); veilSwap.Clear(); veilAgain = 0;
-      return "ok " + keys + " keys back, " + parts + " model parts";
-    }
     static void Prop(object o, string n, object v) { o.GetType().GetProperty(n).SetValue(o, v, null); }
-    // on the game's thread, every 2 s: our item into Options > Graphics, after Vignette (OverheadOptionsMenu.xaml; the
-    // menu is made again with each session, KI.cs:874), and the veil applied while wanted
-    static void VeilTick() {
-      if (F(T("A.CVP"), "I").GetValue(null) == null) return;              // no session
-      var dm = T("A.KI").GetProperties(Any).First(p => Is(p, "OverheadOptionsMenu")).GetValue(null, null);
-      var uc = dm == null ? null : dm.GetType().GetFields(Any).First(x => Is(x, "G") && x.FieldType.Name == "UserControl").GetValue(dm);
-      if (uc != null && !ReferenceEquals(uc, veilMenu)) {
-        var vig = uc.GetType().GetMethod("FindName", new[] { typeof(string) }).Invoke(uc, new object[] { "UseVignette" });
-        var parent = vig.GetType().GetProperty("Parent").GetValue(vig, null);
-        var items = parent.GetType().GetProperty("Items").GetValue(parent, null);
-        var mi = Activator.CreateInstance(vig.GetType());
-        Prop(mi, "Header", "Fence Veil"); Prop(mi, "IsCheckable", true); Prop(mi, "StaysOpenOnClick", true); Prop(mi, "IsChecked", VeilWanted());
-        var ev = mi.GetType().GetEvent("Click");
-        ev.AddEventHandler(mi, Delegate.CreateDelegate(ev.EventHandlerType, typeof(Hook).GetMethod("VeilClick", BindingFlags.NonPublic | BindingFlags.Static)));
-        int at = (int)items.GetType().GetMethods().First(m => Is(m, "IndexOf") && m.GetParameters().Length == 1).Invoke(items, new[] { vig });
-        items.GetType().GetMethods().First(m => Is(m, "Insert") && m.GetParameters().Length == 2).Invoke(items, new object[] { at + 1, mi });
-        veilMenu = uc; veilItem = mi;
-        Log("Fence Veil in Options > Graphics");
-      }
-      if (!VeilWanted()) return;
-      var r = VeilOn();
-      if (r != "ok veiled") Log("veil: " + r);
-      else if (veilAgain > 0) { veilAgain--; Repoint(veilSwap); }
-    }
-    static void VeilClick(object item, object args) {
-      try {
-        bool on = Convert.ToBoolean(item.GetType().GetProperty("IsChecked").GetValue(item, null));
-        VeilSave(on);
-        Log("Fence Veil " + (on ? "on: " + VeilOn() : "off: " + VeilOff()));
-      } catch (Exception e) { Log("Fence Veil: " + (e.InnerException ?? e).Message); }
-    }
-    static void VeilLoop() {
-      string last = null;
-      while (true) {
-        Thread.Sleep(2000);
-        try {
-          if (System.Windows.Forms.Application.OpenForms.Count == 0) continue;   // the game's window not up: nothing touched
-          OnGame(() => { VeilTick(); return "ok"; }); last = null;
-        } catch (Exception e) { var m = (e.InnerException ?? e).Message; if (m != last) Log("veil: " + m); last = m; }
-      }
-    }
 
-    // wires: the port's wires between the poles (tools/r8wires.py build: R8Hook\wires\<region>\, per tile its .rn8
-    // chunks and index.txt) put into the tiles the game has loaded, as scenery: each a YN given to the tile's own
-    // XNP.DL(YN) (XNP.cs:3231-3412: new PVP("V3Routes\\Splendid Assets\\", yn, XNP.P), posed, added to its AP, drawn and
-    // culled as the tile's other models); its name reaches our folder from there (IX.J, the Content root). A tile is in
-    // QNP.TileList only once loaded (QNP.VV moves it from the loader's T on the game's thread, QNP.cs:1446-1476), a
-    // reload is a new XNP; so the game's thread adds to it, WIRES_TICK chunks at a time. Our "Power Lines" in Options >
-    // Graphics, on unless unchecked (R8Hook.ini wires=0); off takes ours out of the tiles' AP.
-    const int WIRES_TICK = 24;                                            // chunks a tick (each a small .rn8 read)
-    const string WIRES_PREFIX = "..\\..\\..\\R8Hook\\wires\\";
-    static object wiresMenu, wiresItem;
-    static System.Runtime.CompilerServices.ConditionalWeakTable<object, object> wired = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
-    static string wiresRegion;
-    static System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string[]>> wiresIndex;
-    static int wiresAdded;
-    static string WiresDir() { return Path.Combine(dir, "R8Hook", "wires"); }
-    static System.Collections.IList TileList() { return (System.Collections.IList)T("A.QNP").GetProperties(Any).First(p => Is(p, "TileList")).GetValue(null, null); }
+    // the loaded tiles (QNP.TileList), a tile's index (XNP.U) and its key "x z" (the beds' files)
     static object TileOf(object xnp) { return xnp.GetType().GetFields(Any).First(x => Is(x, "U") && x.FieldType.Name == "TileIndex").GetValue(xnp); }
+    static System.Collections.IList TileList() { return (System.Collections.IList)T("A.QNP").GetProperties(Any).First(p => Is(p, "TileList")).GetValue(null, null); }
     static string TileKey(object u) { return u.GetType().GetField("x").GetValue(u) + " " + u.GetType().GetField("z").GetValue(u); }
-    static System.Collections.IList AP(object xnp) { return (System.Collections.IList)xnp.GetType().GetFields(Any).First(x => Is(x, "AP") && x.FieldType.IsGenericType).GetValue(xnp); }
-    static bool Ours(object pvp) { var h = F(pvp.GetType(), "H").GetValue(pvp) as string; return h != null && h.StartsWith(WIRES_PREFIX); }
-    static void WiresIndex(string region) {
-      if (region == wiresRegion) return;
-      wiresRegion = region; wiresIndex = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string[]>>();
-      var f = Path.Combine(WiresDir(), region ?? "", "index.txt");
-      if (region == null || !File.Exists(f)) { Log("wires: none for " + region + " (python tools/r8wires.py build)"); return; }
-      foreach (var l in File.ReadAllLines(f)) {
-        var a = l.Split(' '); if (a.Length != 6) continue;
-        System.Collections.Generic.List<string[]> v;
-        if (!wiresIndex.TryGetValue(a[0] + " " + a[1], out v)) wiresIndex[a[0] + " " + a[1]] = v = new System.Collections.Generic.List<string[]>();
-        v.Add(a);
-      }
-      Log("wires: " + wiresIndex.Count + " tiles of " + region);
-    }
-    static object WireYN(Type yn, object tile, string[] a) {
-      var y = Activator.CreateInstance(yn, true);
-      F(yn, "P").SetValue(y, WIRES_PREFIX + wiresRegion + "\\" + a[2]);
-      F(yn, "L").SetValue(y, tile);
-      var v3 = F(yn, "V").FieldType;
-      F(yn, "V").SetValue(y, V3(v3, P(a[3]), P(a[4]), P(a[5])));
-      F(yn, "G").SetValue(y, V3(v3, 0, 0, 0));
-      F(yn, "O").SetValue(y, V3(v3, 1, 1, 1));
-      F(yn, "C").SetValue(y, Activator.CreateInstance(F(yn, "C").FieldType));
-      return y;
-    }
-    // on the game's thread: up to WIRES_TICK chunks into the loaded tiles that lack theirs
-    static string WiresOn() {
-      WiresIndex(F(T("A.MRP"), "T").GetValue(null) as string);
-      if (wiresIndex == null || wiresIndex.Count == 0) return "ok none";
-      var xt = T("A.XNP"); var yn = T("A.YN");
-      var dl = xt.GetMethods(Any).First(m => Is(m, "DL") && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == yn);
-      int budget = WIRES_TICK, tiles = 0;
-      foreach (var xnp in TileList().Cast<object>().ToList()) {
-        if (xnp == null) continue;
-        object done; int from = 0;
-        if (wired.TryGetValue(xnp, out done)) from = (int)done;
-        var tile = TileOf(xnp);
-        System.Collections.Generic.List<string[]> chunks;
-        if (!wiresIndex.TryGetValue(TileKey(tile), out chunks) || from >= chunks.Count) continue;
-        int i = from;
-        for (; i < chunks.Count && budget > 0; i++, budget--) { dl.Invoke(xnp, new[] { WireYN(yn, tile, chunks[i]) }); wiresAdded++; }
-        wired.Remove(xnp); wired.Add(xnp, i); tiles++;
-        if (budget == 0) break;
-      }
-      return "ok " + tiles + " tiles topped up, " + wiresAdded + " chunks added this session";
-    }
-    static string WiresOff() {
-      int n = 0;
-      foreach (var xnp in TileList().Cast<object>().ToList()) {
-        if (xnp == null) continue;
-        var ap = AP(xnp);
-        for (int i = ap.Count - 1; i >= 0; i--) if (Ours(ap[i])) { ap.RemoveAt(i); n++; }
-      }
-      wired = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>(); wiresAdded = 0;
-      return "ok " + n + " chunks taken out";
-    }
-    // on the game's thread, every 250 ms: our item into Options > Graphics, after Vignette (as VeilTick), and the tiles
-    // topped up while wanted
-    static void WiresTick() {
-      if (F(T("A.CVP"), "I").GetValue(null) == null) { wiresRegion = null; return; }    // no session
-      var dm = T("A.KI").GetProperties(Any).First(p => Is(p, "OverheadOptionsMenu")).GetValue(null, null);
-      var uc = dm == null ? null : dm.GetType().GetFields(Any).First(x => Is(x, "G") && x.FieldType.Name == "UserControl").GetValue(dm);
-      if (uc != null && !ReferenceEquals(uc, wiresMenu)) {
-        var vig = uc.GetType().GetMethod("FindName", new[] { typeof(string) }).Invoke(uc, new object[] { "UseVignette" });
-        var parent = vig.GetType().GetProperty("Parent").GetValue(vig, null);
-        var items = parent.GetType().GetProperty("Items").GetValue(parent, null);
-        var mi = Activator.CreateInstance(vig.GetType());
-        Prop(mi, "Header", "Power Lines"); Prop(mi, "IsCheckable", true); Prop(mi, "StaysOpenOnClick", true); Prop(mi, "IsChecked", IniOn("wires"));
-        var ev = mi.GetType().GetEvent("Click");
-        ev.AddEventHandler(mi, Delegate.CreateDelegate(ev.EventHandlerType, typeof(Hook).GetMethod("WiresClick", BindingFlags.NonPublic | BindingFlags.Static)));
-        int at = (int)items.GetType().GetMethods().First(m => Is(m, "IndexOf") && m.GetParameters().Length == 1).Invoke(items, new[] { vig });
-        items.GetType().GetMethods().First(m => Is(m, "Insert") && m.GetParameters().Length == 2).Invoke(items, new object[] { at + 1, mi });
-        wiresMenu = uc; wiresItem = mi;
-        Log("Power Lines in Options > Graphics");
-      }
-      if (IniOn("wires")) WiresOn();
-    }
-    static void WiresClick(object item, object args) {
-      try {
-        bool on = Convert.ToBoolean(item.GetType().GetProperty("IsChecked").GetValue(item, null));
-        IniSave("wires", on);
-        Log("Power Lines " + (on ? "on: " + WiresOn() : "off: " + WiresOff()));
-      } catch (Exception e) { Log("Power Lines: " + (e.InnerException ?? e).Message); }
-    }
-    static void WiresLoop() {
-      string last = null;
-      while (true) {
-        Thread.Sleep(250);
-        try {
-          if (System.Windows.Forms.Application.OpenForms.Count == 0) continue;   // the game's window not up: nothing touched
-          OnGame(() => { WiresTick(); return "ok"; }); last = null;
-        } catch (Exception e) { var m = (e.InnerException ?? e).Message; if (m != last) Log("wires: " + m); last = m; }
-      }
-    }
 
-    // beds: the port's merged turnout beds (Bart, 2026-11-18: "turnout ballast looks better in our version"; run8world.js
-    // R8_BED_MERGE: Run8 sweeps every switch leg's whole roadbed, two beds through a turnout, their ties crossing), from
-    // tools/r8bedexport.js (R8Hook\beds\<region>\<x>_<z>.bin beside the exe). A tile's beds are its FTP meshes (XNP.LL:
-    // one per roadbed texture, its beds in F / R - 3.6 SGA.G / H - drawn only with R set, SGA.cs:2090-2117); each loaded
-    // tile once: a game bed triangle whose middle lies inside one of the port's (x, z; y within 1 m) is dropped, the port's
-    // triangles of a section go to the mesh that lost the most to it (wound the other way round: the game's), new buffers
-    // on the game's device (VYP.VP), the old kept to put back. Tangent / binormal from the uv. Our "Turnout Beds" in
-    // Options > Graphics, on unless unchecked (R8Hook.ini beds=0). Tried first as tools/run8hook/snippets/beds.cs.
+    // Turnout Blend: the game
+    // sweeps each switch leg's whole roadbed, two beds on each other through a turnout (FTP.cs:66-200). The game's beds kept;
+    // per loaded tile once, BedsTile marks each piece's partner and side in its vertices and R8Relief.cs's bed shader keeps
+    // each bed on its side of the midline. Needs Ground Texture Occlusion on (our bed shader). Off: the game's vertices back.
     static object bedsMenu, bedsItem;
     static System.Runtime.CompilerServices.ConditionalWeakTable<object, object> bedded = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
-    static readonly System.Collections.Generic.List<object[]> bedsOld = new System.Collections.Generic.List<object[]>();   // [mesh, F, R]
-    static int bedsTiles, bedsDropped, bedsAdded;
-    static string BedsDir(string region) { return Path.Combine(dir, "R8Hook", "beds", region ?? ""); }
-    class BedSec { public float[] V; public int[] I; }
-    static System.Collections.Generic.List<BedSec> BedsRead(string f) {
-      var r = new System.Collections.Generic.List<BedSec>(); var b = File.ReadAllBytes(f); int o = 0;
-      while (o < b.Length) {
-        int nl = BitConverter.ToInt32(b, o); o += 4 + nl + 4;              // the route's name and the section id: not needed here
-        int nv = BitConverter.ToInt32(b, o), ni = BitConverter.ToInt32(b, o + 4); o += 8;
-        var s = new BedSec { V = new float[nv * 8], I = new int[ni] };
-        Buffer.BlockCopy(b, o, s.V, 0, nv * 32); o += nv * 32; Buffer.BlockCopy(b, o, s.I, 0, ni * 4); o += ni * 4;
-        r.Add(s);
-      }
-      return r;
-    }
-    static bool BedIn(float px, float pz, float ax, float az, float bx, float bz, float cx, float cz) {
-      float d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz), d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz), d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az);
-      return !((d1 < -1e-4f || d2 < -1e-4f || d3 < -1e-4f) && (d1 > 1e-4f || d2 > 1e-4f || d3 > 1e-4f));
-    }
+    static int bedsTiles, bedsFlagged;
     // a vertex type's field by its VertexElement semantic (the IX fields' names change with the obfuscation)
     static FieldInfo BedField(Type ix, string sem) {
       return ix.GetFields(BindingFlags.Public | BindingFlags.Instance).First(f => f.GetCustomAttributesData().Any(a => a.AttributeType.Name == "VertexElementAttribute" && (string)a.ConstructorArguments[0].Value == sem));
@@ -660,109 +419,455 @@ namespace R8Hook {
       return m.Invoke(null, args);
     }
     static Array BedsGet(object buf, Type et) { return (Array)buf.GetType().GetMethods().First(mi => mi.Name == "GetData" && mi.IsGenericMethod && mi.GetParameters().Length == 0).MakeGenericMethod(et).Invoke(buf, null); }
-    // one tile's beds swapped; false when its meshes are not built yet (tried again next tick)
-    static bool BedsTile(object xnp, System.Collections.Generic.List<BedSec> ours) {
-      Type ftp = T("A.FTP"), ix = T("A.NY");
-      FieldInfo gF = F(ftp, "F"), hF = F(ftp, "R");
-      var meshes = ((System.Collections.IEnumerable)F(xnp.GetType(), "LL").GetValue(xnp)).Cast<object>().ToList();
-      if (meshes.Count == 0 || meshes.All(m => hF.GetValue(m) == null)) return false;
-      FieldInfo pos = BedField(ix, "SV_Position"), nrm = BedField(ix, "NORMAL"), uv = BedField(ix, "TEXCOORD0"), tan = BedField(ix, "TANGENT"), bin = BedField(ix, "BINORMAL");
-      Type v3 = pos.FieldType, v2 = uv.FieldType; FieldInfo X = v3.GetField("X"), Y = v3.GetField("Y"), Z = v3.GetField("Z");
-      var dev = F(T("A.VYP"), "VP").GetValue(null); dev = dev.GetType().GetProperty("GraphicsDevice", Any).GetValue(dev, null);
-      var bufT = gF.FieldType; while (bufT.Name != "Buffer") bufT = bufT.BaseType;
-      // ours on a 2 m grid (x, z): [section, first index]
-      var grid = new System.Collections.Generic.Dictionary<long, System.Collections.Generic.List<int[]>>();
-      for (int s = 0; s < ours.Count; s++) { var q = ours[s]; for (int i = 0; i + 2 < q.I.Length; i += 3) {
-        float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
-        for (int k = 0; k < 3; k++) { int j = q.I[i + k] * 8; x0 = Math.Min(x0, q.V[j]); x1 = Math.Max(x1, q.V[j]); z0 = Math.Min(z0, q.V[j + 2]); z1 = Math.Max(z1, q.V[j + 2]); }
-        for (int gx = (int)Math.Floor(x0 / 2); gx <= (int)Math.Floor(x1 / 2); gx++) for (int gz = (int)Math.Floor(z0 / 2); gz <= (int)Math.Floor(z1 / 2); gz++) {
-          long key = ((long)gx << 32) ^ (uint)gz; System.Collections.Generic.List<int[]> l;
-          if (!grid.TryGetValue(key, out l)) grid[key] = l = new System.Collections.Generic.List<int[]>(); l.Add(new[] { s, i }); } } }
-      var lost = new int[meshes.Count, ours.Count]; var keep = new System.Collections.Generic.List<int>[meshes.Count]; var verts = new Array[meshes.Count];
-      for (int m = 0; m < meshes.Count; m++) {
-        object gb = gF.GetValue(meshes[m]), hb = hF.GetValue(meshes[m]);
-        if (gb == null || hb == null) continue;
-        var vs = BedsGet(gb, ix); var ids = (int[])BedsGet(hb, typeof(int));
-        var px = new float[vs.Length]; var py = new float[vs.Length]; var pz = new float[vs.Length];
-        for (int i = 0; i < vs.Length; i++) { var p = pos.GetValue(vs.GetValue(i)); px[i] = (float)X.GetValue(p); py[i] = (float)Y.GetValue(p); pz[i] = (float)Z.GetValue(p); }
-        var k2 = new System.Collections.Generic.List<int>(ids.Length);
-        for (int i = 0; i + 2 < ids.Length; i += 3) {
-          int a = ids[i], b = ids[i + 1], c = ids[i + 2];
-          float cx = (px[a] + px[b] + px[c]) / 3, cy = (py[a] + py[b] + py[c]) / 3, cz = (pz[a] + pz[b] + pz[c]) / 3;
-          int hit = -1; System.Collections.Generic.List<int[]> cell;
-          if (grid.TryGetValue(((long)(int)Math.Floor(cx / 2) << 32) ^ (uint)(int)Math.Floor(cz / 2), out cell)) foreach (var e in cell) {
-            var q = ours[e[0]]; int A = q.I[e[1]] * 8, B = q.I[e[1] + 1] * 8, Cc = q.I[e[1] + 2] * 8;
-            if (Math.Abs(cy - (q.V[A + 1] + q.V[B + 1] + q.V[Cc + 1]) / 3) > 1f) continue;
-            if (BedIn(cx, cz, q.V[A], q.V[A + 2], q.V[B], q.V[B + 2], q.V[Cc], q.V[Cc + 2])) { hit = e[0]; break; }
-          }
-          if (hit >= 0) lost[m, hit]++; else { k2.Add(a); k2.Add(b); k2.Add(c); }
-        }
-        keep[m] = k2; verts[m] = vs;
-      }
-      var to = new System.Collections.Generic.List<int>[meshes.Count];
-      for (int s = 0; s < ours.Count; s++) { int best = -1, bn = 0; for (int m = 0; m < meshes.Count; m++) if (lost[m, s] > bn) { bn = lost[m, s]; best = m; } if (best >= 0) (to[best] = to[best] ?? new System.Collections.Generic.List<int>()).Add(s); }
-      for (int m = 0; m < meshes.Count; m++) {
-        if (keep[m] == null) continue;
-        int dropHere = 0; for (int s = 0; s < ours.Count; s++) dropHere += lost[m, s];
-        if (dropHere == 0) continue;
-        var vs = verts[m]; var nv = new System.Collections.Generic.List<object>(vs.Length); foreach (var o in vs) nv.Add(o);
-        var ni = new System.Collections.Generic.List<int>(keep[m]);
-        if (to[m] != null) foreach (int s in to[m]) {
-          var q = ours[s]; int b0 = nv.Count, n = q.V.Length / 8; var tg = new float[n * 3];
-          for (int i = 0; i + 2 < q.I.Length; i += 3) {                 // the uv's u along the triangle: the tangent
-            int a = q.I[i] * 8, b = q.I[i + 1] * 8, c = q.I[i + 2] * 8;
-            float e1x = q.V[b] - q.V[a], e1y = q.V[b + 1] - q.V[a + 1], e1z = q.V[b + 2] - q.V[a + 2], e2x = q.V[c] - q.V[a], e2y = q.V[c + 1] - q.V[a + 1], e2z = q.V[c + 2] - q.V[a + 2];
-            float du1 = q.V[b + 6] - q.V[a + 6], dv1 = q.V[b + 7] - q.V[a + 7], du2 = q.V[c + 6] - q.V[a + 6], dv2 = q.V[c + 7] - q.V[a + 7], r = du1 * dv2 - du2 * dv1;
-            if (Math.Abs(r) < 1e-12f) continue; r = 1 / r;
-            float tx = (e1x * dv2 - e2x * dv1) * r, ty = (e1y * dv2 - e2y * dv1) * r, tz = (e1z * dv2 - e2z * dv1) * r;
-            foreach (var w in new[] { a, b, c }) { tg[w / 8 * 3] += tx; tg[w / 8 * 3 + 1] += ty; tg[w / 8 * 3 + 2] += tz; }
-          }
-          for (int j = 0; j < n; j++) {
-            int o = j * 8; float nx = q.V[o + 3], ny = q.V[o + 4], nz = q.V[o + 5];
-            float tx = tg[j * 3], ty = tg[j * 3 + 1], tz = tg[j * 3 + 2], d = tx * nx + ty * ny + tz * nz;
-            tx -= d * nx; ty -= d * ny; tz -= d * nz; float l = (float)Math.Sqrt(tx * tx + ty * ty + tz * tz); if (l < 1e-6f) { tx = 1; ty = 0; tz = 0; l = 1; }
-            tx /= l; ty /= l; tz /= l;
-            object v = Activator.CreateInstance(ix);
-            pos.SetValue(v, V3(v3, q.V[o], q.V[o + 1], q.V[o + 2])); nrm.SetValue(v, V3(v3, nx, ny, nz));
-            uv.SetValue(v, Activator.CreateInstance(v2, q.V[o + 6], q.V[o + 7]));
-            tan.SetValue(v, V3(v3, tx, ty, tz)); bin.SetValue(v, V3(v3, ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx));
-            nv.Add(v);
-          }
-          for (int i = 0; i + 2 < q.I.Length; i += 3) { ni.Add(b0 + q.I[i]); ni.Add(b0 + q.I[i + 2]); ni.Add(b0 + q.I[i + 1]); }
-          bedsAdded += q.I.Length / 3;
-        }
-        bedsDropped += dropHere;
-        var arr = Array.CreateInstance(ix, nv.Count); for (int i = 0; i < nv.Count; i++) arr.SetValue(nv[i], i);
-        bedsOld.Add(new[] { meshes[m], gF.GetValue(meshes[m]), hF.GetValue(meshes[m]) });
-        gF.SetValue(meshes[m], BedsNew(dev, bufT, "Vertex", ix, arr)); hF.SetValue(meshes[m], BedsNew(dev, bufT, "Index", typeof(int), ni.ToArray()));
-      }
-      return true;
+    static bool BedIn(float px, float pz, float ax, float az, float bx, float bz, float cx, float cz) {
+      float d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz), d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz), d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az);
+      return !((d1 < -1e-4f || d2 < -1e-4f || d3 < -1e-4f) && (d1 > 1e-4f || d2 > 1e-4f || d3 > 1e-4f));
     }
-    // on the game's thread: the next loaded tile with a file and not yet done (one a tick: a tile's swap takes ~0.1-0.5 s)
+    static int BedRoot(int[] p, int i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
+    static List<object> BedMeshes(object xnp) {
+      FieldInfo gF = F(T("A.FTP"), "F"), hF = F(T("A.FTP"), "R");
+      return ((System.Collections.IEnumerable)F(xnp.GetType(), "LL").GetValue(xnp)).Cast<object>().Where(m => m != null && gF.GetValue(m) != null && hF.GetValue(m) != null).ToList();
+    }
+    // one tile's turnout beds: each bed piece (one sweep: triangles joined by shared indices) its centerline fitted - a circle,
+    // a line as a 100 km circle - and its partner, the piece it lies on (a vertex inside its triangles, y within 0.5 m, not
+    // end to end); its vertices carry that partner's circle (binormal) and, in the tangent's length, which edge faces it and
+    // the partner's tie band; the bed shader (R8Relief.cs) keeps each bed on its own side of the midline up to the frog, a
+    // crossfade past it. The 3.82-degree diverging piece is lined up with the main's ties (its v the main's, its own v's
+    // offset in the tangent for a fade past the frog); the 7.5-degree pieces crossfade from the points (the pair on
+    // complementary dither). false when the tile's beds are not built yet (tried again next tick); true when its work is started
+    static bool BedsTile(object xnp) {
+    Type ftp = T("A.FTP"), ix = T("A.NY"); FieldInfo vF = F(ftp, "F"), iF = F(ftp, "R");
+    var all0 = ((System.Collections.IEnumerable)F(xnp.GetType(), "LL").GetValue(xnp)).Cast<object>().ToList();
+    if (all0.Count == 0 || all0.All(m0 => iF.GetValue(m0) == null)) return false;
+    var meshes = BedMeshes(xnp); var tileU = TileOf(xnp); string key = TileKey(tileU);
+    Func<object, string, int> TI = (u, c) => (int)u.GetType().GetField(c).GetValue(u);
+    int tX = TI(tileU, "x"), tZ = TI(tileU, "z"), nOwn = meshes.Count;
+    // a switch across a tile's edge has its legs' beds on two tiles: the loaded neighbors' beds read too, moved into this tile's frame (a tile 844.3211 m east,
+    // 1026.0822 m south: R8Beds.cs TX / TZ), as partners only - each tile writes its own
+    var offs = new List<double[]>(); for (int m = 0; m < nOwn; m++) offs.Add(new double[] { 0, 0 });
+    var nbKeys = new Dictionary<string, double[]>(); var ownerOf = new Dictionary<object, object>(); var pieceMesh = new List<int>();
+    foreach (var nx in TileList().Cast<object>().ToList()) {
+      if (nx == null || ReferenceEquals(nx, xnp)) continue; var nu = TileOf(nx); int dx = TI(nu, "x") - tX, dz = TI(nu, "z") - tZ;
+      if (Math.Abs(dx) > 1 || Math.Abs(dz) > 1) continue;
+      var oo = new double[] { dx * 844.3211059570312, -dz * 1026.0821533203125 }; nbKeys[TileKey(nu)] = oo;
+      foreach (var m in BedMeshes(nx)) { meshes.Add(m); offs.Add(oo); ownerOf[m] = nx; }
+    }
+    FieldInfo pos = BedField(ix, "SV_Position"), tan = BedField(ix, "TANGENT"), bin = BedField(ix, "BINORMAL"), nrm = BedField(ix, "NORMAL");
+    Type v3 = pos.FieldType; Func<object, string, float> G = (o, a) => (float)o.GetType().GetField(a).GetValue(o);
+    var dev = F(T("A.VYP"), "VP").GetValue(null); dev = dev.GetType().GetProperty("GraphicsDevice", Any).GetValue(dev, null);
+    var bufT = vF.FieldType; while (bufT.Name != "Buffer") bufT = bufT.BaseType;
+    // the game's own vertices (kept at a mesh's first pass): a tile done again when a neighbor loads starts from them
+    Func<object, Array> Orig = mm => { object kept; if (bedsOrig.TryGetValue(mm, out kept)) return (Array)kept; var a0 = BedsGet(vF.GetValue(mm), ix); bedsOrig.Add(mm, a0); return a0; };
+    // on the game's thread only the buffers' reads (GetData); the rest runs in the background (bedsJob) and the game's
+    // thread swaps in its vertex buffers (BedsOn)
+    var idsOf = new Dictionary<object, int[]>();
+    // every mesh's own vertices read here, also those whose geometry is kept: after Turnout Blend off (bedsOrig dropped) the
+    // background would otherwise read a GPU buffer itself (D3D11 from another thread: the game crashed on turning it on again)
+    foreach (var mm in meshes) { Orig(mm); object g1; if (bedsGeo.TryGetValue(mm, out g1)) continue; idsOf[mm] = (int[])BedsGet(iF.GetValue(mm), typeof(int)); }
+    var tileXnp = xnp;
+    bedsJob = System.Threading.Tasks.Task.Run(() => {
+    var writes = new List<object[]>();
+    // each mesh's geometry read once: x, y, z, u, v and the indices of the game's own vertices, kept per mesh
+    Func<object, object[]> Geo = mm => { object g0; if (bedsGeo.TryGetValue(mm, out g0)) return (object[])g0;
+      var a0 = Orig(mm); int n0 = a0.Length; var gx = new float[n0]; var gy = new float[n0]; var gz = new float[n0]; var gu = new float[n0]; var gv = new float[n0];
+      var uvf = BedField(ix, "TEXCOORD0"); var fx = pos.FieldType.GetField("X"); var fy = pos.FieldType.GetField("Y"); var fz = pos.FieldType.GetField("Z"); var ux = uvf.FieldType.GetField("X"); var uy = uvf.FieldType.GetField("Y");
+      for (int i = 0; i < n0; i++) { var o = a0.GetValue(i); var p = pos.GetValue(o); gx[i] = (float)fx.GetValue(p); gy[i] = (float)fy.GetValue(p); gz[i] = (float)fz.GetValue(p); var uv = uvf.GetValue(o); gu[i] = (float)ux.GetValue(uv); gv[i] = (float)uy.GetValue(uv); }
+      var r = new object[] { gx, gy, gz, gu, gv, idsOf[mm] }; bedsGeo.Add(mm, r); return r; };
+    // a neighbor's beds within 60 m of this tile only (a tile local x 0..844, z -1026..0)
+    for (int m = meshes.Count - 1; m >= nOwn; m--) {
+      var g0 = Geo(meshes[m]); var gx = (float[])g0[0]; var gz = (float[])g0[2]; bool near = false;
+      for (int i = 0; i < gx.Length && !near; i++) { double x = gx[i] + offs[m][0], z = gz[i] + offs[m][1]; near = x > -60 && x < 844.33 + 60 && z > -1026.09 - 60 && z < 60; }
+      if (!near) { meshes.RemoveAt(m); offs.RemoveAt(m); }
+    }
+    int nm = meshes.Count; var VS = new Array[nm]; var IDS = new int[nm][]; var PC = new int[nm][]; var PX = new float[nm][]; var PY = new float[nm][]; var PZ = new float[nm][];
+    var UU = new float[nm][]; var VV = new float[nm][];
+    int pieces = 0;
+    for (int m = 0; m < nm; m++) {
+      var g0 = Geo(meshes[m]); var ids = (int[])g0[5]; var vs = m < nOwn ? Orig(meshes[m]) : null;
+      int n = ((float[])g0[0]).Length; VS[m] = vs; IDS[m] = ids; PX[m] = new float[n]; PY[m] = (float[])g0[1]; PZ[m] = new float[n]; UU[m] = (float[])g0[3]; VV[m] = (float[])g0[4];
+      for (int i = 0; i < n; i++) { PX[m][i] = (float)(((float[])g0[0])[i] + offs[m][0]); PZ[m][i] = (float)(((float[])g0[2])[i] + offs[m][1]); }
+      var par = Enumerable.Range(0, n).ToArray();
+      for (int t = 0; t + 2 < ids.Length; t += 3) { int a = BedRoot(par, ids[t]), b = BedRoot(par, ids[t + 1]); par[b] = a; par[BedRoot(par, ids[t + 2])] = a; }
+      var map = new Dictionary<int, int>(); PC[m] = new int[n];
+      for (int i = 0; i < n; i++) { int r = BedRoot(par, i), p; if (!map.TryGetValue(r, out p)) { map[r] = p = pieces++; pieceMesh.Add(m); } PC[m][i] = p; }
+    }
+    // each piece's centerline
+    var ptsOf = new List<double[]>[pieces]; for (int p = 0; p < pieces; p++) ptsOf[p] = new List<double[]>();
+    for (int m = 0; m < nm; m++) for (int i = 0; i < PX[m].Length; i++) ptsOf[PC[m][i]].Add(new double[] { PX[m][i], PZ[m][i] });
+    // a fit too tight or too wide for a bed (a short piece across its axis): none
+    var fit = ptsOf.Select(l => { if (l.Count < 3) return null; var f = BedFit(l); return f[2] < 50 || f[3] > 3 ? null : f; }).ToArray();
+    // which piece lies on which: a vertex inside another piece's triangle (y within 0.5 m), not end to end (5 cm)
+    Func<float, float, long> K = (x, z) => ((long)(int)Math.Floor(x / 2) << 32) ^ (uint)(int)Math.Floor(z / 2);
+    var tg = new Dictionary<long, List<int[]>>(); var vg = new Dictionary<long, List<int[]>>();
+    for (int m = 0; m < nm; m++) {
+      var ids = IDS[m];
+      for (int t = 0; t + 2 < ids.Length; t += 3) { int a = ids[t], b = ids[t + 1], c = ids[t + 2];
+        foreach (var k in BedCells(PX[m][a], PZ[m][a], PX[m][b], PZ[m][b], PX[m][c], PZ[m][c])) { List<int[]> l; if (!tg.TryGetValue(k, out l)) tg[k] = l = new List<int[]>(); l.Add(new[] { m, t }); } }
+      for (int i = 0; i < PX[m].Length; i++) { long k = K(PX[m][i], PZ[m][i]); List<int[]> l; if (!vg.TryGetValue(k, out l)) vg[k] = l = new List<int[]>(); l.Add(new[] { m, i }); }
+    }
+    var count = new Dictionary<long, int>();                        // (piece << 32 | under) -> vertices of piece inside under
+    var overAt = new Dictionary<long, double[]>();                  // the same key -> those vertices' x, z summed (where it lies on it)
+    for (int m = 0; m < nm; m++) for (int v = 0; v < PX[m].Length; v++) {
+      float x = PX[m][v], y = PY[m][v], z = PZ[m][v]; int me = PC[m][v]; List<int[]> cell; if (!tg.TryGetValue(K(x, z), out cell)) continue;
+      var touching = new HashSet<int>();
+      for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) { List<int[]> vc; if (vg.TryGetValue(K(x + dx * 2, z + dz * 2), out vc)) foreach (var w in vc) {
+        if (PC[w[0]][w[1]] == me) continue; float ex = PX[w[0]][w[1]] - x, ez = PZ[w[0]][w[1]] - z; if (ex * ex + ez * ez < 0.0025f) touching.Add(PC[w[0]][w[1]]); } }
+      var seen = new HashSet<int>();
+      foreach (var e in cell) {
+        int om = e[0], t = e[1]; var oi = IDS[om]; int i0 = oi[t], i1 = oi[t + 1], i2 = oi[t + 2], op = PC[om][i0];
+        if (op == me || touching.Contains(op) || seen.Contains(op)) continue;
+        if (Math.Abs(y - (PY[om][i0] + PY[om][i1] + PY[om][i2]) / 3) > 0.5f) continue;
+        if (!BedIn(x, z, PX[om][i0], PZ[om][i0], PX[om][i1], PZ[om][i1], PX[om][i2], PZ[om][i2])) continue;
+        seen.Add(op); long k = ((long)me << 32) | (uint)op; int c0; count.TryGetValue(k, out c0); count[k] = c0 + 1;
+        double[] ps0; if (!overAt.TryGetValue(k, out ps0)) overAt[k] = ps0 = new double[2]; ps0[0] += x; ps0[1] += z;
+      }
+    }
+    // each piece's partner: the one it has most vertices over; and the partner's back (the straight under a curve has few
+    // or no vertices over the curve: it takes the curve as partner when the curve lies over it)
+    // each piece's partner: the one it has most vertices over; and the partner's back (the straight under a curve has few
+    // or no vertices over the curve: it takes the curve as partner when the curve lies over it)
+    var partner = new int[pieces]; for (int p = 0; p < pieces; p++) partner[p] = -1;
+    var best = new int[pieces];
+    foreach (var kv in count) { int a = (int)(kv.Key >> 32), b = (int)(kv.Key & 0xffffffff); if (fit[b] != null && kv.Value > best[a]) { best[a] = kv.Value; partner[a] = b; } }
+    foreach (var kv in count) { int a = (int)(kv.Key >> 32), b = (int)(kv.Key & 0xffffffff); if (partner[b] < 0 && fit[a] != null) partner[b] = a; }
+    // a piece clearly covered by another (20 of its vertices on it or more, and more than it has over its partner) takes
+    // that one, not a neighbor merely touching it
+    foreach (var kv in count.OrderByDescending(k => k.Value)) {
+      int a = (int)(kv.Key >> 32), b = (int)(kv.Key & 0xffffffff); if (kv.Value < 20 || fit[a] == null) continue;
+      int have = partner[b] >= 0 && count.ContainsKey(((long)b << 32) | (uint)partner[b]) ? count[((long)b << 32) | (uint)partner[b]] : 0;
+      if (partner[b] != a && kv.Value > have && kv.Value > best[b]) { partner[b] = a; best[b] = kv.Value; }
+    }
+    // pieces still without a partner (e.g. past a frog each leg one piece of two rings, both sharing their frog-end ring:
+    // every vertex shared, so none counted, and two rings give the parabola no curvature): points across each of its triangles (not only its vertices)
+    // inside another piece's triangles, the other's centerline from its two rings where it has none. Pieces paired above
+    // keep theirs
+    {
+      var fit2 = fit.Select((f0, p) => f0 ?? BedRingFit(ptsOf[p])).ToArray();
+      var c2 = new Dictionary<long, int>();
+      var bary = new[] { new[] { 0.6, 0.2, 0.2 }, new[] { 0.2, 0.6, 0.2 }, new[] { 0.2, 0.2, 0.6 }, new[] { 1 / 3.0, 1 / 3.0, 1 / 3.0 }, new[] { 0.45, 0.45, 0.1 }, new[] { 0.1, 0.45, 0.45 }, new[] { 0.45, 0.1, 0.45 } };
+      for (int m = 0; m < nm; m++) {
+        var ids = IDS[m];
+        for (int t = 0; t + 2 < ids.Length; t += 3) {
+          int a = ids[t], b = ids[t + 1], c = ids[t + 2], me = PC[m][a]; if (partner[me] >= 0) continue;
+          foreach (var w in bary) {
+            float x = (float)(w[0] * PX[m][a] + w[1] * PX[m][b] + w[2] * PX[m][c]), y = (float)(w[0] * PY[m][a] + w[1] * PY[m][b] + w[2] * PY[m][c]), z = (float)(w[0] * PZ[m][a] + w[1] * PZ[m][b] + w[2] * PZ[m][c]);
+            List<int[]> cell; if (!tg.TryGetValue(K(x, z), out cell)) continue; var seen2 = new HashSet<int>();
+            foreach (var e in cell) {
+              int om = e[0], ot = e[1]; var oi = IDS[om]; int i0 = oi[ot], i1 = oi[ot + 1], i2 = oi[ot + 2], op = PC[om][i0];
+              if (op == me || seen2.Contains(op)) continue;
+              if (Math.Abs(y - (PY[om][i0] + PY[om][i1] + PY[om][i2]) / 3) > 0.5f) continue;
+              if (!BedIn(x, z, PX[om][i0], PZ[om][i0], PX[om][i1], PZ[om][i1], PX[om][i2], PZ[om][i2])) continue;
+              seen2.Add(op); long k = ((long)me << 32) | (uint)op; int c0; c2.TryGetValue(k, out c0); c2[k] = c0 + 1;
+            }
+          }
+        }
+      }
+      var best2 = new int[pieces];
+      foreach (var kv in c2) { int a = (int)(kv.Key >> 32), b = (int)(kv.Key & 0xffffffff); if (fit2[b] != null && kv.Value > best2[a]) { best2[a] = kv.Value; partner[a] = b; } }
+      for (int p = 0; p < pieces; p++) if (partner[p] >= 0 && fit[partner[p]] == null) fit[partner[p]] = fit2[partner[p]];
+    }
+    // a piece lying on two beds far apart (a main between two switches): each vertex the one of them whose overlap lies
+    // nearest. Only where the overlaps are 30 m apart or more; a piece with one overlap keeps its one partner
+    var multi = new Dictionary<int, List<int[]>>();                // piece -> [under, x, z] of each overlap
+    foreach (var grp in count.Where(kv => kv.Value >= 3 && fit[(int)(kv.Key & 0xffffffff)] != null).GroupBy(kv => (int)(kv.Key >> 32))) {
+      var at0 = grp.Select(kv => new[] { (int)(kv.Key & 0xffffffff), (int)(overAt[kv.Key][0] / kv.Value), (int)(overAt[kv.Key][1] / kv.Value) }).ToList();
+      if (at0.Count > 1 && at0.Any(a => at0.Any(b => BedSq(a[1] - b[1]) + BedSq(a[2] - b[2]) > 900))) multi[grp.Key] = at0;
+    }
+    Func<int, int, int, int> PartnerAt = (m, v, p) => { List<int[]> l; if (!multi.TryGetValue(p, out l)) return partner[p];
+      return l.OrderBy(a => BedSq(a[1] - PX[m][v]) + BedSq(a[2] - PZ[m][v])).First()[0]; };
+    // each piece's edge facing its partner's centerline: the side of u (around 0.5) whose vertices lie nearer to it
+    // (per partner where a piece has several)
+    FieldInfo uvF = BedField(ix, "TEXCOORD0");
+    var corr = new double[pieces]; var corr2 = new Dictionary<long, double>();
+    for (int m = 0; m < nm; m++) for (int v = 0; v < PX[m].Length; v++) {
+      int p = PC[m][v], q = PartnerAt(m, v, p); if (q < 0 || fit[q] == null) continue;
+      double u = UU[m][v], d = Math.Abs(Math.Sqrt((PX[m][v] - fit[q][0]) * (PX[m][v] - fit[q][0]) + (PZ[m][v] - fit[q][1]) * (PZ[m][v] - fit[q][1])) - fit[q][2]);
+      if (multi.ContainsKey(p)) { long k2 = ((long)p << 32) | (uint)q; double c0; corr2.TryGetValue(k2, out c0); corr2[k2] = c0 + (u - 0.5) * d; }
+      else corr[p] += (u - 0.5) * d;
+    }
+    // the 3.82-degree switches on this tile (NTP.K's curved leg: a BTP with J and Q not 0; Q the angle, FTP's frog table):
+    // a curved piece within 40 m of such a stand, lying on its partner, is stretched to the midline
+    var stretch = new bool[pieces]; var stands = new List<double[]>(); var f75 = new bool[pieces]; var stands75 = new List<double[]>();
+    // the 7.5-degree switches' pieces (within 40 m of such a stand, with a partner): their crossfade starts before the frog
+    foreach (var sw in BedSwitches()) {
+      double[] so = (string)sw[1] == key ? new double[] { 0, 0 } : nbKeys.ContainsKey((string)sw[1]) ? nbKeys[(string)sw[1]] : null; if (so == null) continue;
+      double ang = (double)sw[0], sx = (double)sw[2] + so[0], sz = (double)sw[3] + so[1];
+      if (Math.Abs(ang - 3.82) <= 0.01) stands.Add(new[] { sx, sz }); else if (Math.Abs(ang - 7.5) <= 0.01) stands75.Add(new[] { sx, sz });
+    }
+    for (int p = 0; p < pieces; p++) if (partner[p] >= 0 && stands75.Any(st => ptsOf[p].Any(q => Math.Sqrt((q[0] - st[0]) * (q[0] - st[0]) + (q[1] - st[1]) * (q[1] - st[1])) < 40))) f75[p] = true;
+    for (int p = 0; p < pieces; p++) if (partner[p] >= 0 && fit[p] != null && fit[p][2] < 99999 && stands.Any(st => ptsOf[p].Any(q => Math.Sqrt((q[0] - st[0]) * (q[0] - st[0]) + (q[1] - st[1]) * (q[1] - st[1])) < 40))) stretch[p] = true;
+    // the 3.82 diverging leg's ties lined up with the bed under it along the track: the leg's chain - its
+    // diverging piece, then each piece continuing it end to end (a shared end, 5 cm) while that lies on another bed - each
+    // vertex given the v of the bed under its piece (that bed's v linear along its centerline: s around its circle, least
+    // squares), easing back to its own v from the chain's points end to its far end (a transition from beginning to end)
+    FieldInfo uvT = BedField(ix, "TEXCOORD0"); Type v2 = uvT.FieldType;
+    var newV = new Dictionary<long, float>(); var vDelta = new Dictionary<long, float>();
+    Func<double[], double, double, double> Sof = (f, x, z) => Math.Atan2(z - f[1], x - f[0]) * f[2];
+    var vertsOf = new List<int[]>[pieces]; for (int p = 0; p < pieces; p++) vertsOf[p] = new List<int[]>();
+    for (int m = 0; m < nm; m++) for (int v = 0; v < PX[m].Length; v++) vertsOf[PC[m][v]].Add(new[] { m, v });
+    Func<int, int, bool> Joined = (p, q) => vertsOf[p].Any(a => vertsOf[q].Any(b => BedSq(PX[a[0]][a[1]] - PX[b[0]][b[1]]) + BedSq(PZ[a[0]][a[1]] - PZ[b[0]][b[1]]) < 0.0025));
+    Func<int, bool> OnAnother = p => count.Keys.Any(k => (int)(k >> 32) == p) || count.Keys.Any(k => (int)(k & 0xffffffff) == p);
+    var vfit = new Dictionary<int, double[]>();                 // a bed's v along its centerline: [a, b, sRef]
+    Func<int, double[]> VFit = q => { double[] r; if (vfit.TryGetValue(q, out r)) return r; var fq = fit[q]; double n0 = 0, sS = 0, sV = 0, sSS = 0, sSV = 0, sRef = double.NaN;
+      foreach (var mv in vertsOf[q]) { double sv = Sof(fq, PX[mv[0]][mv[1]], PZ[mv[0]][mv[1]]); if (double.IsNaN(sRef)) sRef = sv; sv -= sRef; double vv = VV[mv[0]][mv[1]]; n0++; sS += sv; sV += vv; sSS += sv * sv; sSV += sv * vv; }
+      r = n0 < 2 || Math.Abs(n0 * sSS - sS * sS) < 1e-9 ? null : new[] { (sV - (n0 * sSV - sS * sV) / (n0 * sSS - sS * sS) * sS) / n0, (n0 * sSV - sS * sV) / (n0 * sSS - sS * sS), sRef }; vfit[q] = r; return r; };
+    var chained = new List<int>();
+    for (int p0 = 0; p0 < pieces; p0++) {
+      if (!stretch[p0]) continue;
+      var chain = new List<int> { p0 }; var seen = new HashSet<int> { p0 };
+      for (int guard = 0; guard < 0; guard++) {                    // the chain past p0: off
+        int last = chain[chain.Count - 1]; int nxt = -1;
+        for (int q = 0; q < pieces && nxt < 0; q++) if (!seen.Contains(q) && fit[q] != null && partner[q] >= 0 && partner[q] != last && OnAnother(q) && Joined(last, q)) nxt = q;
+        if (nxt < 0) break; chain.Add(nxt); seen.Add(nxt);
+      }
+      // distance along the chain: each vertex's distance from the chain's start (the points end of p0), summed piece by piece
+      var fp0 = fit[p0]; int q0 = partner[p0]; if (q0 < 0 || fit[q0] == null) continue;
+      Func<double[], int[], double> Sep = (fp, mv) => { double x = PX[mv[0]][mv[1]], z = PZ[mv[0]][mv[1]], dx = x - fp[0], dz = z - fp[1], l = Math.Sqrt(dx * dx + dz * dz);
+        double qx = fp[0] + dx / l * fp[2], qz = fp[1] + dz / l * fp[2], f0 = fit[q0][0], f1 = fit[q0][1], f2 = fit[q0][2]; return Math.Abs(Math.Sqrt((qx - f0) * (qx - f0) + (qz - f1) * (qz - f1)) - f2); };
+      // the points: p0's end where the legs are closest
+      var start = vertsOf[p0].OrderBy(mv => Sep(fp0, mv)).First(); double sx = PX[start[0]][start[1]], sz = PZ[start[0]][start[1]];
+      Func<int[], double> Dist = mv => Math.Sqrt(BedSq(PX[mv[0]][mv[1]] - sx) + BedSq(PZ[mv[0]][mv[1]] - sz));
+      double total = chain.SelectMany(c => vertsOf[c]).Max(Dist);
+      foreach (var c in chain) {
+        int q = partner[c]; if (q < 0 || fit[q] == null) continue; var vf = VFit(q); if (vf == null) continue;
+        foreach (var mv in vertsOf[c]) {
+          double vOwn = VV[mv[0]][mv[1]], vRef = vf[0] + vf[1] * (Sof(fit[q], PX[mv[0]][mv[1]], PZ[mv[0]][mv[1]]) - vf[2]);
+          // lined up everywhere; its own v's offset kept for the shader's fade past the frog
+          newV[((long)mv[0] << 32) | (uint)mv[1]] = (float)vRef; vDelta[((long)mv[0] << 32) | (uint)mv[1]] = (float)(vOwn - vRef);
+        }
+      }
+      chained.Add(-1); chained.AddRange(chain);
+    }
+    // the neighbors whose beds pair with this tile's (either way): only those are done again (bedsRedo, BedsOn)
+    bedsRedo.Clear();
+    for (int p = 0; p < pieces; p++) {
+      var qs = new List<int> { partner[p] }; List<int[]> ml; if (multi.TryGetValue(p, out ml)) qs.AddRange(ml.Select(a => a[0]));
+      foreach (var q in qs) { if (q < 0) continue; int pm = pieceMesh[p], qm = pieceMesh[q];
+        if ((pm < nOwn) == (qm < nOwn)) continue; object nb; if (ownerOf.TryGetValue(meshes[pm < nOwn ? qm : pm], out nb) && !bedsRedo.Contains(nb)) bedsRedo.Add(nb); }
+    }
+    Func<float, float, int, int> PartnerXZ = (x, z, p) => { List<int[]> l; if (!multi.TryGetValue(p, out l)) return partner[p];
+      return l.OrderBy(a => BedSq(a[1] - x) + BedSq(a[2] - z)).First()[0]; };
+    for (int m = 0; m < nOwn; m++) {
+      // a piece giving way to two beds: its triangles split at their edges' midpoints (shared, no cracks) to 4 m at most,
+      // each new vertex the partner nearest it (one long triangle would blend two partners' circles across it)
+      int n0 = VS[m].Length; var vObj = new List<object>(); var vP = new List<int>(); var vX = new List<float>(); var vZ = new List<float>();
+      for (int v = 0; v < n0; v++) { vObj.Add(null); vP.Add(PC[m][v]); vX.Add(PX[m][v]); vZ.Add(PZ[m][v]); }
+      int[] ids2 = null;
+      if (multi.Keys.Any(pp => pieceMesh[pp] == m)) {
+        var tri = new List<int>(IDS[m]); var mid = new Dictionary<long, int>(); bool more = true;
+        Func<int, object> VO = i => vObj[i] ?? VS[m].GetValue(i);
+        Func<int, int, int> Mid = (a, b) => { long k = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a; int r;
+          if (mid.TryGetValue(k, out r)) return r; vObj.Add(BedLerp(ix, VO(a), VO(b))); vP.Add(vP[a]); vX.Add((vX[a] + vX[b]) / 2); vZ.Add((vZ[a] + vZ[b]) / 2); mid[k] = r = vObj.Count - 1; return r; };
+        Func<int, int, float> Len2 = (a, b) => BedSqF(vX[a] - vX[b]) + BedSqF(vZ[a] - vZ[b]);
+        while (more) {
+          more = false; var next = new List<int>(tri.Count);
+          for (int t = 0; t + 2 < tri.Count; t += 3) {
+            int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+            if (!multi.ContainsKey(vP[a])) { next.Add(a); next.Add(b); next.Add(c); continue; }
+            float ab = Len2(a, b), bc = Len2(b, c), ca = Len2(c, a), mx = Math.Max(ab, Math.Max(bc, ca));
+            if (mx <= 16) { next.Add(a); next.Add(b); next.Add(c); continue; }
+            more = true;
+            if (mx == ab) { int d = Mid(a, b); next.AddRange(new[] { a, d, c, d, b, c }); }
+            else if (mx == bc) { int d = Mid(b, c); next.AddRange(new[] { a, b, d, a, d, c }); }
+            else { int d = Mid(c, a); next.AddRange(new[] { a, b, d, d, b, c }); }
+          }
+          tri = next;
+        }
+        ids2 = tri.ToArray();
+      }
+      var arr = Array.CreateInstance(ix, vObj.Count);
+      for (int v = 0; v < vObj.Count; v++) {
+        object o = vObj[v] ?? VS[m].GetValue(v); int p = vP[v], q = PartnerXZ(vX[v], vZ[v], p); double cr = corr[p]; if (multi.ContainsKey(p)) corr2.TryGetValue(((long)p << 32) | (uint)q, out cr);
+        var t0 = tan.GetValue(o); float tx = G(t0, "X"), ty = G(t0, "Y"), tz = G(t0, "Z"), l = (float)Math.Sqrt(tx * tx + ty * ty + tz * tz);
+        // the other bed's tie band: 1.30 of its 2.05 m half-width (the game's ring: its top's corners, u 0.148 / 0.852, 2.6 m
+        // apart; the ring 4.1 m, measured at BNSF_BakersfieldSub 2950); the high-u edge faces it when corr < 0 (0.3 + W / 10),
+        // else the low-u one (0.6 + W / 10)
+        float want = (q >= 0 && fit[q] != null) ? (float)((cr < 0 ? 0.3 : 0.6) + (f75[p] ? (p > partner[p] ? 3 : 2) : 0) + Math.Min(2.5, fit[q][3] * 1.30 / 2.05) / 10) : 1f;
+        float vd0;
+        if (stretch[p] && q >= 0 && fit[q] != null && vDelta.TryGetValue(((long)m << 32) | (uint)v, out vd0)) {
+          // the 3.82 diverging piece: its tangent (vd, 1, 0) scaled to the flag's length + 1 (the shader reads vd = x / y)
+          float w2 = want + 1, ln = (float)Math.Sqrt(vd0 * vd0 + 1); tan.SetValue(o, V3(v3, vd0 / ln * w2, 1 / ln * w2, 0f));
+        } else if (l > 1e-6f) tan.SetValue(o, V3(v3, tx * want / l, ty * want / l, tz * want / l));
+        if (q >= 0 && fit[q] != null) bin.SetValue(o, V3(v3, (float)fit[q][0], (float)fit[q][1], (float)fit[q][2]));
+        float nv0; if (newV.TryGetValue(((long)m << 32) | (uint)v, out nv0)) { var uv0 = uvT.GetValue(o); uvT.SetValue(o, Activator.CreateInstance(v2, G(uv0, "X"), nv0)); }
+        arr.SetValue(o, v);
+      }
+      writes.Add(new object[] { meshes[m], arr, ids2 });
+    }
+    return new object[] { tileXnp, writes, bedsRedo.ToList() };
+    });
+    return true;
+    }
+    static double BedSq(double x) { return x * x; }
+    static float BedSqF(float x) { return x * x; }
+    // a vertex halfway between two (every field: vectors by component, floats; the rest the first's)
+    static object BedLerp(Type ix, object a, object b) {
+      var o = Activator.CreateInstance(ix);
+      foreach (var f in ix.GetFields(BindingFlags.Public | BindingFlags.Instance)) {
+        object va = f.GetValue(a), vb = f.GetValue(b);
+        if (va is float) { f.SetValue(o, ((float)va + (float)vb) / 2); continue; }
+        var ft = f.FieldType; var comps = new[] { "X", "Y", "Z", "W" }.Select(n => ft.GetField(n)).Where(x => x != null && x.FieldType == typeof(float)).ToList();
+        if (comps.Count == 0) { f.SetValue(o, va); continue; }
+        var r = Activator.CreateInstance(ft); foreach (var c in comps) c.SetValue(r, ((float)c.GetValue(va) + (float)c.GetValue(vb)) / 2);
+        f.SetValue(o, r);
+      }
+      return o;
+    }
+    // the 2 m cells a triangle crosses (its x extent per row of cells: the triangle clipped to the row), not its bounding
+    // box - the game's bed triangles run up to 234 m along the track, diagonally
+    static IEnumerable<long> BedCells(float ax, float az, float bx, float bz, float cx, float cz) {
+      var P = new[] { new[] { ax, az }, new[] { bx, bz }, new[] { cx, cz } };
+      int z0 = (int)Math.Floor(Math.Min(az, Math.Min(bz, cz)) / 2), z1 = (int)Math.Floor(Math.Max(az, Math.Max(bz, cz)) / 2);
+      for (int gz = z0; gz <= z1; gz++) {
+        float lo = gz * 2f, hi = lo + 2f, mn = float.MaxValue, mx = float.MinValue;
+        for (int e = 0; e < 3; e++) {
+          float[] u = P[e], w = P[(e + 1) % 3];
+          if (u[1] >= lo && u[1] <= hi) { mn = Math.Min(mn, u[0]); mx = Math.Max(mx, u[0]); }
+          foreach (var zc in new[] { lo, hi }) if ((u[1] - zc) * (w[1] - zc) < 0) { float x = u[0] + (w[0] - u[0]) * (zc - u[1]) / (w[1] - u[1]); mn = Math.Min(mn, x); mx = Math.Max(mx, x); }
+        }
+        if (mn > mx) continue;
+        for (int gx = (int)Math.Floor(mn / 2); gx <= (int)Math.Floor(mx / 2); gx++) yield return ((long)gx << 32) ^ (uint)gz;
+      }
+    }
+    // every switch's angle (its curved leg's BTP.Q), tile and stand (NTP.Q: V in L), read once a session (a tile had
+    // scanned them all twice: 0.4 s)
+    static List<object[]> bedSwitches; static object bedSwitchesFor;
+    static List<object[]> BedSwitches() {
+      var routes = F(T("A.MRP"), "G").GetValue(null);
+      if (bedSwitches != null && ReferenceEquals(routes, bedSwitchesFor)) return bedSwitches;
+      var l = new List<object[]>(); Func<object, string, object> Gq = (o, n) => F(o.GetType(), n).GetValue(o);
+      foreach (var r in (System.Collections.IEnumerable)routes) foreach (var sw in (System.Collections.IEnumerable)F(r.GetType(), "D").GetValue(r)) {
+        var sec = Gq(sw, "K"); if (sec == null) continue; float ang = 0;
+        foreach (var bt in (System.Collections.IEnumerable)Gq(sec, "L")) { if (bt == null) continue; if ((bool)Gq(bt, "J") && (float)Gq(bt, "Q") != 0) { ang = Math.Abs((float)Gq(bt, "Q")); break; } }
+        if (ang == 0) continue;
+        var qq = Gq(sw, "Q"); var vv = Gq(qq, "V");
+        l.Add(new object[] { (double)ang, TileKey(Gq(qq, "L")), (double)(float)vv.GetType().GetField("X").GetValue(vv), (double)(float)vv.GetType().GetField("Z").GetValue(vv) });
+      }
+      bedSwitches = l; bedSwitchesFor = routes; return l;
+    }
+    // a piece of two rings (a sweep's two ends): its centerline from them - each ring's centre and its axis across the
+    // track (the ring's spread); the circle's centre where the two axes meet, a line (100 km) where they are parallel;
+    // [cx, cz, R, W] as BedFit; null when not two rings apart or too tight for a bed
+    static double[] BedRingFit(List<double[]> pts) {
+      if (pts.Count < 4) return null;
+      var a0 = pts[0]; var r1 = pts.Where(q => BedSq(q[0] - a0[0]) + BedSq(q[1] - a0[1]) < 25).ToList(); var r2 = pts.Except(r1).ToList();
+      if (r2.Count < 2 || r1.Count < 2) return null;
+      var b0 = r2[0]; if (r2.Any(q => BedSq(q[0] - b0[0]) + BedSq(q[1] - b0[1]) > 25)) return null;
+      Func<List<double[]>, double[]> Ax = r => {
+        double mx = r.Average(q => q[0]), mz = r.Average(q => q[1]), sxx = 0, sxz = 0, szz = 0;
+        foreach (var q in r) { double dx = q[0] - mx, dz = q[1] - mz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+        double ang = 0.5 * Math.Atan2(2 * sxz, sxx - szz); return new[] { mx, mz, Math.Cos(ang), Math.Sin(ang) };
+      };
+      var A = Ax(r1); var B = Ax(r2);
+      double den = A[2] * B[3] - A[3] * B[2], cx, cz, R;
+      if (Math.Abs(den) < 1e-4) {                                         // parallel axes: a line, its centre 100 km off it
+        double tx = B[0] - A[0], tz = B[1] - A[1], tl = Math.Sqrt(tx * tx + tz * tz); if (tl < 1) return null;
+        double nx = -tz / tl, nz = tx / tl; R = 1e5; cx = A[0] + nx * R; cz = A[1] + nz * R;
+      } else {
+        double s = ((B[0] - A[0]) * B[3] - (B[1] - A[1]) * B[2]) / den;    // A + s * axisA meets B's axis
+        cx = A[0] + s * A[2]; cz = A[1] + s * A[3];
+        R = (Math.Sqrt(BedSq(A[0] - cx) + BedSq(A[1] - cz)) + Math.Sqrt(BedSq(B[0] - cx) + BedSq(B[1] - cz))) / 2;
+        if (R > 1e5) { R = 1e5; }
+      }
+      if (R < 50) return null;
+      double W = pts.Max(q => Math.Abs(Math.Sqrt(BedSq(q[0] - cx) + BedSq(q[1] - cz)) - R));
+      return W > 3 ? null : new[] { cx, cz, R, W };
+    }
+    // a piece's centerline: [cx, cz, R, W] - PCA axis, offsets o(s) = a + b s + c s^2 (least squares), curvature 2c
+    static double[] BedFit(List<double[]> pts) {
+      int n = pts.Count; double mx = pts.Average(p => p[0]), mz = pts.Average(p => p[1]);
+      double sxx = 0, sxz = 0, szz = 0; foreach (var p in pts) { double dx = p[0] - mx, dz = p[1] - mz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+      double ang = 0.5 * Math.Atan2(2 * sxz, sxx - szz), dX = Math.Cos(ang), dZ = Math.Sin(ang), nX = -dZ, nZ = dX;
+      // normal equations for o = a + b s + c s^2
+      double[,] A = new double[3, 3]; double[] B = new double[3];
+      foreach (var p in pts) { double s = (p[0] - mx) * dX + (p[1] - mz) * dZ, o = (p[0] - mx) * nX + (p[1] - mz) * nZ; double[] r = { 1, s, s * s };
+        for (int i = 0; i < 3; i++) { B[i] += r[i] * o; for (int j = 0; j < 3; j++) A[i, j] += r[i] * r[j]; } }
+      var c = BedSolve(A, B);
+      double W = pts.Max(p => { double s = (p[0] - mx) * dX + (p[1] - mz) * dZ, o = (p[0] - mx) * nX + (p[1] - mz) * nZ; return Math.Abs(o - (c[0] + c[1] * s + c[2] * s * s)); });
+      double R = Math.Abs(c[2]) < 5e-6 ? 1e5 : 1 / (2 * Math.Abs(c[2])), side = c[2] >= 0 ? 1 : -1;
+      double px = mx + nX * c[0], pz = mz + nZ * c[0];                    // the centerline at s = 0 (its slope b ~ 0 on the PCA axis)
+      return new[] { px + nX * side * R, pz + nZ * side * R, R, W };
+    }
+    static double[] BedSolve(double[,] A, double[] b) {
+      int n = 3; var M = new double[n, n + 1]; for (int i = 0; i < n; i++) { for (int j = 0; j < n; j++) M[i, j] = A[i, j]; M[i, n] = b[i]; }
+      for (int k = 0; k < n; k++) { int p = k; for (int i = k + 1; i < n; i++) if (Math.Abs(M[i, k]) > Math.Abs(M[p, k])) p = i;
+        for (int j = 0; j <= n; j++) { var t = M[k, j]; M[k, j] = M[p, j]; M[p, j] = t; }
+        if (Math.Abs(M[k, k]) < 1e-12) continue;
+        for (int i = 0; i < n; i++) if (i != k) { var f = M[i, k] / M[k, k]; for (int j = k; j <= n; j++) M[i, j] -= f * M[k, j]; } }
+      return new[] { M[0, 3] / (Math.Abs(M[0, 0]) < 1e-12 ? 1 : M[0, 0]), M[1, 3] / (Math.Abs(M[1, 1]) < 1e-12 ? 1 : M[1, 1]), M[2, 3] / (Math.Abs(M[2, 2]) < 1e-12 ? 1 : M[2, 2]) };
+    }
+
+
+    // on the game's thread: the next loaded tile not yet done (one a tick)
     static string BedsOn() {
-      var region = F(T("A.MRP"), "T").GetValue(null) as string;
-      if (region == null || !Directory.Exists(BedsDir(region))) return "ok none for " + region + " (node tools/r8bedexport.js)";
+      // a tile in the background: its vertex buffers swapped in once it is done (the game's thread waits for nothing)
+      if (bedsJob != null) {
+        if (!bedsJob.IsCompleted) return "ok busy";
+        var job = bedsJob; bedsJob = null;
+        if (job.IsFaulted) { Log("Turnout Blend: " + (job.Exception.InnerException ?? job.Exception).Message); return "err"; }
+        var r = job.Result; var xnp = r[0];
+        if (!TileList().Cast<object>().Contains(xnp)) return "ok tile gone";   // unloaded meanwhile
+        Type ix = T("A.NY"); FieldInfo vF = F(T("A.FTP"), "F");
+        var dev = F(T("A.VYP"), "VP").GetValue(null); dev = dev.GetType().GetProperty("GraphicsDevice", Any).GetValue(dev, null);
+        var bufT = vF.FieldType; while (bufT.Name != "Buffer") bufT = bufT.BaseType;
+        FieldInfo iF = F(T("A.FTP"), "R");
+        foreach (var w in (List<object[]>)r[1]) {
+          // the index buffer first when it changes (FTP draws R.ElementCount, FTP.cs:2215); the game's own kept
+          object keptI; bool had = bedsIdxOrig.TryGetValue(w[0], out keptI);
+          if (w[2] != null || had) {
+            object geo; int[] own = had ? (int[])keptI : (bedsGeo.TryGetValue(w[0], out geo) ? (int[])((object[])geo)[5] : null);
+            if (own != null) {
+              if (!had) bedsIdxOrig.Add(w[0], own);
+              var oldI = iF.GetValue(w[0]); iF.SetValue(w[0], BedsNew(dev, bufT, "Index", typeof(int), w[2] ?? own));
+              var di = oldI as IDisposable; if (di != null) di.Dispose();
+              if (w[2] == null) bedsIdxOrig.Remove(w[0]);
+            }
+          }
+          var oldV = vF.GetValue(w[0]); vF.SetValue(w[0], BedsNew(dev, bufT, "Vertex", ix, w[1]));
+          var dsp = oldV as IDisposable; if (dsp != null) dsp.Dispose();
+        }
+        object d0; if (!bedded.TryGetValue(xnp, out d0)) bedded.Add(xnp, true);
+        // a tile new to the blend: the done neighbors its beds pair with again (a switch across the edge)
+        object seen; if (!bedsEver.TryGetValue(xnp, out seen)) {
+          bedsEver.Add(xnp, true); bedsTiles++;
+          foreach (var nx in (List<object>)r[2]) bedded.Remove(nx);
+        }
+        return "ok tile " + TileKey(TileOf(xnp));
+      }
       foreach (var xnp in TileList().Cast<object>().ToList()) {
         if (xnp == null) continue;
         object done; if (bedded.TryGetValue(xnp, out done)) continue;
-        var f = Path.Combine(BedsDir(region), TileKey(TileOf(xnp)).Replace(' ', '_') + ".bin");
-        if (!File.Exists(f)) { bedded.Add(xnp, false); continue; }
-        if (!BedsTile(xnp, BedsRead(f))) continue;
-        bedded.Add(xnp, true); bedsTiles++;
-        return "ok tile " + TileKey(TileOf(xnp));
+        if (BedsTile(xnp)) return "ok started " + TileKey(TileOf(xnp));
       }
       return "ok";
-    }
+    }    // the game's own vertices back (kept per mesh: they go with the mesh when its tile unloads)
+    static System.Runtime.CompilerServices.ConditionalWeakTable<object, object> bedsOrig = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
+    static System.Runtime.CompilerServices.ConditionalWeakTable<object, object> bedsGeo = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();   // mesh -> its x, y, z, u, v, indices
+    static System.Runtime.CompilerServices.ConditionalWeakTable<object, object> bedsIdxOrig = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();   // mesh -> the game's own indices, where ours replaced them
+    static readonly List<object> bedsRedo = new List<object>();   // BedsTile: the loaded neighbors its beds pair with
+    static System.Threading.Tasks.Task<object[]> bedsJob;   // a tile's blend in the background: [tile, [mesh, vertices], neighbors to redo]
+    static System.Runtime.CompilerServices.ConditionalWeakTable<object, object> bedsEver = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();   // tiles done once (their neighbors redone then)
     static string BedsOff() {
-      var ftp = T("A.FTP"); FieldInfo gF = F(ftp, "F"), hF = F(ftp, "R");
-      int n = bedsOld.Count;
-      for (int i = bedsOld.Count - 1; i >= 0; i--) { gF.SetValue(bedsOld[i][0], bedsOld[i][1]); hF.SetValue(bedsOld[i][0], bedsOld[i][2]); }
-      bedsOld.Clear(); bedded = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
-      bedsTiles = bedsDropped = bedsAdded = 0;
+      Type ix = T("A.NY"); FieldInfo gF = F(T("A.FTP"), "F");
+      var dev = F(T("A.VYP"), "VP").GetValue(null); dev = dev.GetType().GetProperty("GraphicsDevice", Any).GetValue(dev, null);
+      var bufT = gF.FieldType; while (bufT.Name != "Buffer") bufT = bufT.BaseType;
+      int n = 0;
+      foreach (var xnp in TileList().Cast<object>().ToList()) {
+        object done; if (xnp == null || !bedded.TryGetValue(xnp, out done)) continue;
+        foreach (var m in BedMeshes(xnp)) { object o; if (!bedsOrig.TryGetValue(m, out o)) continue;
+          object oi; if (bedsIdxOrig.TryGetValue(m, out oi)) { var iF0 = F(T("A.FTP"), "R"); var oldI = iF0.GetValue(m); iF0.SetValue(m, BedsNew(dev, bufT, "Index", typeof(int), oi)); var di = oldI as IDisposable; if (di != null) di.Dispose(); bedsIdxOrig.Remove(m); }
+          var old = gF.GetValue(m); gF.SetValue(m, BedsNew(dev, bufT, "Vertex", ix, o)); var d = old as IDisposable; if (d != null) d.Dispose(); bedsOrig.Remove(m); n++; }
+      }
+      bedded = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>(); bedsEver = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>(); bedsTiles = bedsFlagged = 0; bedsJob = null;
       return "ok " + n + " meshes put back";
     }
     static void BedsTick() {
-      if (F(T("A.CVP"), "I").GetValue(null) == null) { if (bedsOld.Count > 0) { bedsOld.Clear(); bedded = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>(); } return; }   // no session
+      if (F(T("A.CVP"), "I").GetValue(null) == null) { if (bedsTiles > 0) { bedded = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>(); bedsEver = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>(); bedsTiles = bedsFlagged = 0; bedsJob = null; } return; }   // no session
+#if GFX
+      // under Bart's Highball > Visual Improvements with the rest of ours
+      var hm = GfxMenu();
+      if (hm != null && !ReferenceEquals(hm, bedsMenu)) { bedsItem = VisItem(hm, "Switches: Ballast Blend", IniOn("beds"), "BedsClick"); bedsMenu = hm; Log("Turnout Blend in Bart's Highball"); }
+#else
       var dm = T("A.KI").GetProperties(Any).First(p => Is(p, "OverheadOptionsMenu")).GetValue(null, null);
       var uc = dm == null ? null : dm.GetType().GetFields(Any).First(x => Is(x, "G") && x.FieldType.Name == "UserControl").GetValue(dm);
       if (uc != null && !ReferenceEquals(uc, bedsMenu)) {
@@ -770,22 +875,23 @@ namespace R8Hook {
         var parent = vig.GetType().GetProperty("Parent").GetValue(vig, null);
         var items = parent.GetType().GetProperty("Items").GetValue(parent, null);
         var mi = Activator.CreateInstance(vig.GetType());
-        Prop(mi, "Header", "Turnout Beds"); Prop(mi, "IsCheckable", true); Prop(mi, "StaysOpenOnClick", true); Prop(mi, "IsChecked", IniOn("beds"));
+        Prop(mi, "Header", "Turnout Blend"); Prop(mi, "IsCheckable", true); Prop(mi, "StaysOpenOnClick", true); Prop(mi, "IsChecked", IniOn("beds"));
         var ev = mi.GetType().GetEvent("Click");
         ev.AddEventHandler(mi, Delegate.CreateDelegate(ev.EventHandlerType, typeof(Hook).GetMethod("BedsClick", BindingFlags.NonPublic | BindingFlags.Static)));
         int at = (int)items.GetType().GetMethods().First(m => Is(m, "IndexOf") && m.GetParameters().Length == 1).Invoke(items, new[] { vig });
         items.GetType().GetMethods().First(m => Is(m, "Insert") && m.GetParameters().Length == 2).Invoke(items, new object[] { at + 1, mi });
         bedsMenu = uc; bedsItem = mi;
-        Log("Turnout Beds in Options > Graphics");
+        Log("Turnout Blend in Options > Graphics");
       }
+#endif
       if (IniOn("beds")) BedsOn();
     }
     static void BedsClick(object item, object args) {
       try {
         bool on = Convert.ToBoolean(item.GetType().GetProperty("IsChecked").GetValue(item, null));
         IniSave("beds", on);
-        Log("Turnout Beds " + (on ? "on: " + BedsOn() : "off: " + BedsOff()));
-      } catch (Exception e) { Log("Turnout Beds: " + (e.InnerException ?? e).Message); }
+        Log("Turnout Blend " + (on ? "on: " + BedsOn() : "off: " + BedsOff()));
+      } catch (Exception e) { Log("Turnout Blend: " + (e.InnerException ?? e).Message); }
     }
     static void BedsLoop() {
       string last = null;
@@ -802,6 +908,11 @@ namespace R8Hook {
       var a = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
       if (a.Length == 0) return "err empty";
       if (a[0] == "ping") return "ok R8Hook 1";
+#if GFX
+      if (a[0] == "ss") return SsCommand(a);                             // ss [off|2|3|4]: Bart's Highball > Supersampling (R8Gfx.cs)
+      if (a[0] == "grass") return GrassCommand(a);                       // grass [on|off|reload]: Bart's Highball > Grass (R8Grass.cs)
+      if (a[0] == "relief") return ReliefCommand(a);                     // relief [on|off|reload]: Bart's Highball > Ballast Relief (R8Relief.cs)
+#endif
       if (a[0] == "loading") {
         // the game's tile loading (QNP): NE.J the loader threads running (NE.K / NE.C), QNP.F the near tiles queued,
         // QNP.Q the distant ones, NE.L its pause; idle when all are 0 and false (NE.F(), QNP.cs:1555-1590)
@@ -810,29 +921,28 @@ namespace R8Hook {
         Func<string, int> qn = n => ((System.Collections.ICollection)qnp.GetFields(Any).First(x => Is(x, n) && x.FieldType.Name.StartsWith("Queue")).GetValue(null)).Count;
         bool l = (bool)ne.GetFields(Any).First(x => Is(x, "L") && x.FieldType == typeof(bool)).GetValue(null);
         int f = qn("F"), q = qn("Q");
-        return "ok " + (j == 0 && f == 0 && q == 0 && !l ? "idle" : "busy") + " threads " + j + " near " + f + " distant " + q + " paused " + l;
+        // the session's trains still to place (DR.G, 3.6 OB.J: the queue behind "Placing train", OB.cs:800-860), reported
+        // only: a session can hold dozens of AI trains placed over time, so it is not what "loaded" means
+        int p = ((System.Collections.ICollection)F(T("A.DR"), "G").GetValue(null)).Count;
+        return "ok " + (j == 0 && f == 0 && q == 0 && !l ? "idle" : "busy") + " threads " + j + " near " + f + " distant " + q + " paused " + l + " placing " + p;
       }
-      if (a[0] == "veil" && a.Length == 2 && (a[1] == "on" || a[1] == "off")) return OnGame(() => {
-        // as our Options > Graphics > Fence Veil clicked
-        bool on = a[1] == "on"; VeilSave(on); if (veilItem != null) Prop(veilItem, "IsChecked", on);
-        return on ? VeilOn() : VeilOff();
-      });
-      if (a[0] == "wires" && a.Length == 2 && (a[1] == "on" || a[1] == "off")) return OnGame(() => {
-        // as our Options > Graphics > Power Lines clicked
-        bool on = a[1] == "on"; IniSave("wires", on); if (wiresItem != null) Prop(wiresItem, "IsChecked", on);
-        return on ? WiresOn() : WiresOff();
-      });
       if (a[0] == "beds" && a.Length == 2 && (a[1] == "on" || a[1] == "off")) return OnGame(() => {
-        // as our Options > Graphics > Turnout Beds clicked
+        // as our Switches: Ballast Blend clicked
         bool on = a[1] == "on"; IniSave("beds", on); if (bedsItem != null) Prop(bedsItem, "IsChecked", on);
         return on ? BedsOn() : BedsOff();
       });
-      if (a[0] == "beds" && a.Length == 1) return OnGame(() => "ok " + (IniOn("beds") ? "on" : "off") + " tiles " + bedsTiles + " meshes " + bedsOld.Count + " dropped " + bedsDropped + " added " + bedsAdded);
-      if (a[0] == "wires" && a.Length == 1) return OnGame(() => {
-        int tiles = 0, chunks = 0;
-        foreach (var xnp in TileList().Cast<object>()) { if (xnp == null) continue; int n = AP(xnp).Cast<object>().Count(Ours); if (n > 0) { tiles++; chunks += n; } }
-        return "ok " + (IniOn("wires") ? "on" : "off") + " region " + wiresRegion + " tiles " + tiles + " chunks " + chunks;
-      });
+#if GFX
+      if (a[0] == "tscx") return OnGame(() => {
+        if (a.Length > 1 && a[1] == "window") { TscxWindow(); return "ok the TSC-X window"; }
+        int[] v; int[] b; string n; lock (tscxLock) { v = (int[])tscxVals.Clone(); b = tscxButtons.OrderBy(x => x).ToArray(); n = string.Join(",", tscxAxes.Select(x => x.name)); }
+        var gkp = F(T("A.KR"), "L").GetValue(null); bool stands = gkp != null && tscxDev != null && ReferenceEquals(F(gkp.GetType(), "HG").GetValue(gkp), tscxDev);
+        string rd = gkp == null ? "" : " railDriver rev " + gkp.GetType().GetProperty("reverser", Any).GetValue(gkp, null) + " thr " + gkp.GetType().GetProperty("throttle", Any).GetValue(gkp, null);
+        return "ok " + (IniIs("tscx", "1") ? "on" : "off") + " " + tscxState + " [" + n + "] values " + string.Join(" ", v) + " buttons " + string.Join(" ", b) + " stands in " + stands + rd; });
+      if (a[0] == "blades") return OnGame(() => {
+        if (a.Length > 1) { IniSave("blades", a[1] == "on"); if (bladesItem != null) Prop(bladesItem, "IsChecked", a[1] == "on"); if (a[1] == "off") return BladesOff(); }
+        return "ok " + (IniOn("blades") ? "on" : "off") + " moving rails done " + bladesDone + " kept " + bladesOld.Count + ", guard rails " + guardsDone + " in " + guardOld.Count + " rail buffers (the profile's field side read on " + guardsStock + ", not on " + guardsOdd + ")"; });
+#endif
+      if (a[0] == "beds" && a.Length == 1) return OnGame(() => "ok " + (IniOn("beds") ? "on" : "off") + " tiles " + bedsTiles + " vertices flagged " + bedsFlagged);
       if (a[0] == "where") {
         var cam = Camera(); var ct = cam.GetType();
         var tile = ct.GetProperty("TileXZ", Any).GetValue(cam, null);
@@ -854,6 +964,20 @@ namespace R8Hook {
         jdp.GetMethods(Any).First(m => Is(m, "XP") && m.ReturnType == typeof(void) && m.GetParameters().Select(x => x.ParameterType).SequenceEqual(new[] { xcp, typeof(bool), me }))
           .Invoke(null, new object[] { null, true, EnumNew(me, "O") });
         var cam = Camera();
+        if (F(cam.GetType(), "WL").GetValue(cam) == null) {
+          // too far (JDP.XP: XVP.C(camera, CV.GZ[0].WP, GZ[0].I) < CVP.K.XL): the camera to that truck, then again - so a
+          // train taken anywhere can be ridden without placing the camera first
+          var lp = F(jdp, "LP").GetValue(null);
+          var cv = lp == null ? null : F(lp.GetType(), "CV").GetValue(lp);
+          if (cv != null) {
+            var gz = ((System.Collections.IEnumerable)F(cv.GetType(), "GZ").GetValue(cv)).Cast<object>().First();
+            var wp = F(gz.GetType(), "WP").GetValue(gz); var ti = F(gz.GetType(), "I").GetValue(gz);
+            int tx = Convert.ToInt32(ti.GetType().GetField("x").GetValue(ti)), tz = Convert.ToInt32(ti.GetType().GetField("z").GetValue(ti));
+            CamTo(tx, tz, G(wp, "X"), G(wp, "Y") + 5, G(wp, "Z"), 0, 0);
+            jdp.GetMethods(Any).First(m => Is(m, "XP") && m.ReturnType == typeof(void) && m.GetParameters().Select(x => x.ParameterType).SequenceEqual(new[] { xcp, typeof(bool), me }))
+              .Invoke(null, new object[] { null, true, EnumNew(me, "O") });
+          }
+        }
         return F(cam.GetType(), "WL").GetValue(cam) == null ? "err not in a cab (no engineer seat, or too far)" : "ok";
       });
       if (a[0] == "headout" && a.Length == 2) return OnGame(() => {
@@ -888,27 +1012,7 @@ namespace R8Hook {
         F(ct, "QP").SetValue(cam, V3(vt, (float)(P(a[1]) * Math.PI / 180), (float)(P(a[2]) * Math.PI / 180), 0));
         return "ok";
       });
-      if (a[0] == "cam" && a.Length == 8) return OnGame(() => {
-        var cam = Camera(); var ct = cam.GetType();
-        var tileProp = ct.GetProperty("TileXZ", Any);
-        F(ct, "WL").SetValue(cam, null);                                    // free: riding nothing
-        F(ct, "XP").SetValue(cam, false);                                   // not orbiting (GA.CV's free branch)
-        F(ct, "DP").SetValue(cam, true);                                    // flying: on foot (DP false) RDP sets D.Y to the
-                                                                            // ground + 1.803 each frame (XNP.DL, IL 756745)
-        tileProp.SetValue(cam, Activator.CreateInstance(tileProp.PropertyType, new object[] { int.Parse(a[1]), int.Parse(a[2]) }), null);
-        var vt = F(ct, "D").FieldType;
-        F(ct, "D").SetValue(cam, V3(vt, P(a[3]), P(a[4]), P(a[5])));
-        F(ct, "HP").SetValue(cam, V3(vt, 0, 0, 0));                         // no free-flight speed left over
-        F(ct, "QP").SetValue(cam, V3(vt, (float)(P(a[6]) * Math.PI / 180), (float)(P(a[7]) * Math.PI / 180), 0));
-        // the region's known tiles re-centered on the new tile, as QNP.IL does when the camera leaves them
-        // (QNP.cs:756-765: QL(TileXZ, 62)); without it a jump beyond 62 tiles finds no tiles to stream
-        var qnp = T("A.QNP");
-        qnp.GetMethods(Any).First(m => Is(m, "QL") && m.ReturnType == typeof(void) && m.GetParameters().Select(x => x.ParameterType).SequenceEqual(new[] { tileProp.PropertyType, typeof(int) }))
-          .Invoke(null, new[] { tileProp.GetValue(cam, null), (object)62 });
-        F(ct, "LP").SetValue(cam, true);                                    // and the near tiles rebuilt on the next frame, as
-                                                                            // on a tile change (QNP: LP -> F.Clear, BL, IL, SL)
-        return "ok";
-      });
+      if (a[0] == "cam" && a.Length == 8) return OnGame(() => { CamTo(int.Parse(a[1]), int.Parse(a[2]), P(a[3]), P(a[4]), P(a[5]), P(a[6]), P(a[7])); return "ok"; });
       if (a[0] == "shot") {
         var game = F(T("A.VYP"), "FP").GetValue(null);
         if (game == null) throw new Exception("no game (VYP.FP)");
@@ -1060,7 +1164,16 @@ namespace R8Hook {
         int id = int.Parse(a[1]);
         return OnGame(() => {
           var jdp = T("A.JDP");
-          if (F(jdp, "LP").GetValue(null) != null) throw new Exception("the player has a train already (JDP.LP)");
+          var held = F(jdp, "LP").GetValue(null);
+          if (held != null) {
+            // the train held relinquished first, as the Options menu's Relinquish (OverheadOptionsMenu RDP: JDP.EP(true,
+            // true) when moving, then JDP.AP(LP, false)) - so take can be repeated in one session
+            var hcv = F(held.GetType(), "CV").GetValue(held);
+            if (hcv != null && Math.Abs((double)F(hcv.GetType(), "GO").GetValue(hcv)) > 0.1)
+              jdp.GetMethods(Any).First(m => Is(m, "EP") && m.GetParameters().Length == 2 && m.GetParameters().All(x => x.ParameterType == typeof(bool))).Invoke(null, new object[] { true, true });
+            jdp.GetMethods(Any).First(m => Is(m, "AP") && m.GetParameters().Length == 2 && m.GetParameters()[0].ParameterType == held.GetType() && m.GetParameters()[1].ParameterType == typeof(bool))
+              .Invoke(null, new object[] { held, false });
+          }
           var zr = T("A.ZR"); var state = F(zr, "G").GetValue(null);
           if (EnumOld(state) != "P" && EnumOld(state) != "V") throw new Exception("a network client (ZR.G " + EnumOld(state) + ")");
           object train = null;
@@ -1076,7 +1189,7 @@ namespace R8Hook {
       }
       if (a[0] == "cs" && a.Length == 2) {
         // a C# file compiled in the running game and its R8Snippet.Run() (string) called on the game's thread: probes
-        // and steps without rebuilding the hook and restarting Run8 (Bart, 2026-11-12: "just hook into the game"). It
+        // and steps without rebuilding the hook and restarting Run8. It
         // references the game's executable and the framework; Hook's helpers through R8Hook.Hook (internal: reflection)
         string file = a[1];
         var src = File.ReadAllText(file);

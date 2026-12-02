@@ -1,0 +1,214 @@
+# R8Ui.cs layout edits (impeccable layout critique, 2026-12-01): <file>|<a text in the element's tag - * for every
+# element with it>|<attribute>=<value>;... - applied as the hook restyles each file (UiEdit), after UI_LAYOUT.
+# Numbers in the game's layout units (1920x1080); the game's XAML in cache/noesis-xaml.
+AITrainMenu.xaml|Name="MainTabControl"|BorderThickness=0,1,0,0
+IndustryList.xaml|Name="MainTabControl"|BorderThickness=0,1,0,0
+NetworkMenu.xaml|Name="MainTabControl"|BorderThickness=0,1,0,0
+TMUMenu.xaml|Name="MainTabControl"|BorderThickness=0
+AITrafficOptionsControl.xaml|Name="MenuLabel"|Width=1294;Canvas.Left=10
+AISpawnPointsControl.xaml|Name="MenuLabel"|Width=1294;Canvas.Left=10
+AITrainTypesControl.xaml|Name="MenuLabel"|Width=1294;Canvas.Left=10
+AIGeneratedOptionsControl.xaml|Name="MenuLabel"|Width=1294;Canvas.Left=10
+AISavedTrainsControl.xaml|Name="MenuLabel"|Width=1294;Canvas.Left=10
+AITrafficOptionsControl.xaml|Name="SpawnPointsButton"|Canvas.Top=6;Height=28
+AISpawnPointsControl.xaml|*Name="NextButton"|Canvas.Top=6;Height=28
+AISpawnPointsControl.xaml|*Name="PrevButton"|Canvas.Top=6;Height=28
+AISpawnPointsControl.xaml|Name="CopyButton"|Canvas.Top=6;Height=28;Canvas.Left=845
+AISpawnPointsControl.xaml|Name="PasteButton"|Canvas.Top=6;Height=28;Canvas.Left=924
+AISpawnPointsControl.xaml|Name="DeleteButton"|Canvas.Top=6;Height=28;Canvas.Left=1002
+AISpawnPointsControl.xaml|Name="SpawnPointsListView"|Canvas.Top=48
+AITrainTypesControl.xaml|*Name="NextButton"|Canvas.Top=6;Height=28
+AITrainTypesControl.xaml|*Name="PrevButton"|Canvas.Top=6;Height=28
+AITrainTypesControl.xaml|Name="TrainTypesListView"|Canvas.Top=48
+AIGeneratedOptionsControl.xaml|Name="NextButton"|Canvas.Top=6;Height=28
+AIGeneratedOptionsControl.xaml|Name="PrevButton"|Canvas.Top=6;Height=28
+AIGeneratedOptionsControl.xaml|Name="TrainSymbolsListView"|Canvas.Top=48
+AIGeneratedOptionsControl.xaml|Name="OwnershipGroupBox"|Canvas.Top=48
+AIGeneratedOptionsControl.xaml|Name="AddButton"|Canvas.Top=53
+AIGeneratedOptionsControl.xaml|Name="DelButton"|Canvas.Top=53
+AIGeneratedOptionsControl.xaml|Content="Cabeese    SP"|Canvas.Top=33
+AIGeneratedOptionsControl.xaml|Content="ATSF"|Canvas.Top=33
+AIGeneratedOptionsControl.xaml|Content="Loaded"|Canvas.Top=72
+AIGeneratedOptionsControl.xaml|Content="Allow DPUs"|Canvas.Top=72
+AIGeneratedOptionsControl.xaml|Content="Allow Mid-Train DPUs"|Canvas.Top=111
+AIGeneratedOptionsControl.xaml|Content="Tagged for Industries"|Canvas.Top=150
+AIGeneratedOptionsControl.xaml|Name="TagsLabel"|Canvas.Top=189;Width=180
+AIGeneratedOptionsControl.xaml|Name="SPCabooseToggleSwitch"|Canvas.Top=33
+AIGeneratedOptionsControl.xaml|Name="ATSFCabooseToggleSwitch"|Canvas.Top=33
+AIGeneratedOptionsControl.xaml|Name="LoadedToggleSwitch"|Canvas.Top=72
+AIGeneratedOptionsControl.xaml|Name="AllowDPUsToggleSwitch"|Canvas.Top=72
+AIGeneratedOptionsControl.xaml|Name="AllowMidTrainDPUsToggleSwitch"|Canvas.Top=111
+AIGeneratedOptionsControl.xaml|Name="ManifestsUseIndustryConfigToggleButton"|Canvas.Top=150
+AIGeneratedOptionsControl.xaml|Name="FilterButton"|Canvas.Top=150
+AIGeneratedOptionsControl.xaml|Name="TagsTextBox"|Canvas.Left=195;Width=234;Canvas.Top=189
+AIGeneratedOptionsControl.xaml|Content="Train Priority"|Canvas.Left=10;Width=180;Canvas.Top=228
+AIGeneratedOptionsControl.xaml|Name="TrainCasteComboBox"|Canvas.Left=195;Width=234;Canvas.Top=228
+AISavedTrainsControl.xaml|*Name="NextButton"|Canvas.Top=6;Height=28
+AISavedTrainsControl.xaml|*Name="PrevButton"|Canvas.Top=6;Height=28
+AISavedTrainsControl.xaml|Name="DelButton"|Canvas.Top=6;Height=28;Canvas.Left=856;Width=220
+AISavedTrainsControl.xaml|Name="SavedTrainsListView"|Canvas.Top=48
+AITrafficOptionsControl.xaml|Name="MinTimeNumericUpDown"|Canvas.Top=125;Height=31
+AITrafficOptionsControl.xaml|Name="MaxTimeNumericUpDown"|Canvas.Top=125;Height=31
+AITrafficOptionsControl.xaml|Name="MaxTrainsNumericUpDown"|Canvas.Top=164;Height=31
+AITrafficOptionsControl.xaml|Name="TimeoutNumericUpDown"|Canvas.Top=203;Height=31
+AITrafficOptionsControl.xaml|Content="Minutes Between AI Spawn (Min/Max)"|Canvas.Top=125;Height=31
+AITrafficOptionsControl.xaml|Content="Max Trains"|Canvas.Top=164;Height=31
+AITrafficOptionsControl.xaml|Content="Train Symbol Timeout Hours"|Canvas.Top=203;Height=31
+NetworkMenu.xaml|Content="Train Crew:"|Canvas.Top=10;Height=34
+NetworkMenu.xaml|Content="Dispatch Mode:"|Canvas.Top=49;Height=34
+NetworkMenu.xaml|Content="AI Permissions:"|Canvas.Top=88;Height=34
+NetworkMenu.xaml|Content="Consist Editor:"|Canvas.Top=127;Height=34
+NetworkMenu.xaml|Content="Text Msg Cuss Filter:"|Canvas.Top=8;Height=34
+NetworkMenu.xaml|Content="Delete Lost Client Trains:"|Canvas.Top=8;Height=34
+NetworkMenu.xaml|Content="Allow Renumbering:"|Canvas.Top=8;Height=34
+NetworkMenu.xaml|HorizontalContentAlignment="Right" Canvas.Top="54" Width="182" Canvas.Left="10"|Canvas.Top=47;Height=34
+NetworkMenu.xaml|Content="Network Time Sync:"|Canvas.Top=47;Height=34
+NetworkMenu.xaml|Content="Disable Otto/ABS:"|Canvas.Top=47;Height=34
+NetworkMenu.xaml|Name="Host_OttoDisableToggleSwitch"|Canvas.Top=47
+NetworkMenu.xaml|Name="Host_ABSDisableToggleSwitch"|Canvas.Top=47
+NetworkMenu.xaml|Name="Client_AllowCrewInteractionToggleSwitch"|Canvas.Top=13;Height=28
+NetworkMenu.xaml|Name="Client_UseHostHornsToggleSwitch"|Canvas.Top=53;Height=28
+NetworkMenu.xaml|Canvas.Top="26" Width="182" Canvas.Left="20"|Canvas.Top=13;Height=28
+NetworkMenu.xaml|Canvas.Top="65" Width="182" Canvas.Left="20"|Canvas.Top=53;Height=28
+NetworkMenu.xaml|Name="Client_ReloadAllTrainsButton"|Canvas.Top=13;Height=28;Canvas.Left=341
+NetworkMenu.xaml|Name="Client_JoinSessionButton"|Height=28
+NetworkMenu.xaml|Name="Client_BailOutButton"|Height=28
+LoadSaveMenu.xaml|<ScrollViewer Margin="5"|Margin=0
+LoadSaveMenu.xaml|Margin="10" TextWrapping="Wrap" AcceptsReturn="True"|Margin=0
+LoadSaveMenu.xaml|Name="LoadScenarioFilterExtraBoardButton"|Canvas.Top=10
+LoadSaveMenu.xaml|Name="LoadScenarioFilterTrainButton"|Canvas.Top=10
+LoadSaveMenu.xaml|Name="LoadScenarioFilterWorldButton"|Canvas.Top=10
+LoadSaveMenu.xaml|Name="LoadScenarioFilterAutoSaveButton"|Canvas.Top=10
+LoadSaveMenu.xaml|Canvas.Top="30" Height="65"|Height=54
+LoadSaveMenu.xaml|Canvas.Top="100"|Canvas.Top=84;Height=560
+LoadSaveMenu.xaml|Name="LoadSave_ScenarioDataGrid"|Canvas.Top=4;Height=498
+LoadSaveMenu.xaml|Name="LoadSave_OverwriteScenarioButton"|Canvas.Top=471
+LoadSaveMenu.xaml|Name="LoadSave_LoadIntoConsistEditorButton"|Canvas.Top=471
+LoadSaveMenu.xaml|Name="LoadSave_LoadScenarioButton"|Canvas.Top=510
+LoadSaveMenu.xaml|Name="LoadSave_LoadAsAIButton"|Canvas.Top=510
+LoadSaveMenu.xaml|Content="Save As:"|Canvas.Top=510;Height=34
+LoadSaveMenu.xaml|Name="SaveAsTextBox"|Canvas.Top=510;Height=34
+IndustryConfigMenu.xaml|Name="IndustriesComboBox"|Canvas.Top=6;Height=31
+IndustryConfigMenu.xaml|Name="TransportButton"|Canvas.Top=6
+IndustryConfigMenu.xaml|Name="IncomingTagLabel"|Canvas.Top=10;Height=30
+IndustryConfigMenu.xaml|Name="ProcessCarsInBlocksToggleSwitch"|Canvas.Top=10;Height=30
+IndustryConfigMenu.xaml|Name="AddIndustryButton"|Canvas.Top=10;Height=30
+IndustryConfigMenu.xaml|Name="DeleteIndustryButton"|Height=30
+IndustryConfigMenu.xaml|Name="RemoveAllTracksButton"|Height=30
+IndustryConfigMenu.xaml|Name="IndustryCarConfigListView"|Canvas.Left=0;Canvas.Top=0;Width=1262;Height=468
+IndustryConfigMenu.xaml|*DecimalPlaces="0"  Width="83" Height="39"|Height=31
+AITrainMenu.xaml|Content="Stop All"|Width=110
+AITrainMenu.xaml|Content="Delete All"|Width=110
+AIConfirmCopyControl.xaml|<Canvas Width="1314" Height="698" Background="{StaticResource CanvasBgBrush02}"|Background=#B3101112
+AIConfirmCopyControl.xaml|Canvas.Top="65"|Height=160
+AIConfirmCopyControl.xaml|Name="CancelButton"|Canvas.Top=112;Canvas.Left=555
+AIConfirmCopyControl.xaml|Name="PasteButton"|Canvas.Top=112;Canvas.Left=686
+IndustryList.xaml|Name="MenuLabel"|Canvas.Left=0;Width=1100
+IndustryList.xaml|Name="ExportDataButton"|Canvas.Left=832;Canvas.Top=43;Height=28
+IndustryList.xaml|Content="Cars That Are Ready:"|Canvas.Top=10;Height=28
+IndustryList.xaml|Name="ReadyCarCountLabel"|Canvas.Top=10;Height=28
+IndustryList.xaml|Content="Weight Tons:"|Canvas.Top=10;Height=28
+IndustryList.xaml|Name="ReadyCarWeightLabel"|Canvas.Top=10;Height=28
+IndustryList.xaml|Name="LocalFreightSymbolComboBox"|Height=28
+IndustryList.xaml|Name="IndustryCarsListView"|Canvas.Top=46;Height=559
+IndustryList.xaml|Name="IndustryConfigDataListView"|Canvas.Top=417;Height=198
+TMUMenu.xaml|Name="NewTrainListBox"|Canvas.Top=21;Height=648
+TMUMenu.xaml|Name="CopyPlayerTrainToNewButton"|Canvas.Top=25
+TMUMenu.xaml|Name="ClearNewTrainButton"|Canvas.Top=64
+TMUMenu.xaml|Name="DeleteSelectedNewTrainButton"|Canvas.Top=103
+TMUMenu.xaml|Name="RandomReverseButton"|Canvas.Top=163
+TMUMenu.xaml|Name="RandomReorderButton"|Canvas.Top=202
+TMUMenu.xaml|Name="HideShowButton"|Canvas.Top=42;Height=28
+TMUMenu.xaml|Name="PlaceAsAIButton"|Canvas.Top=42;Height=28
+TMUMenu.xaml|Name="PlaceSpawnPointButton"|Canvas.Top=42;Height=28
+TMUMenu.xaml|Name="AllFreightCarsFilterButton"|Canvas.Left=441;Width=149
+TMUMenu.xaml|Name="OtherFilterButton"|Canvas.Left=441
+HumpControllerMenu.xaml|Content="Hump Controller Status"|Canvas.Top=14;Height=34
+HumpControllerMenu.xaml|Content="Auto Pin-Puller"|Canvas.Top=14;Height=34
+HumpControllerMenu.xaml|Name="PushConfigurationToHostButton"|Canvas.Left=753
+HumpControllerMenu.xaml|Name="MasterResetButton"|Canvas.Left=734
+HumpControllerMenu.xaml|Name="ConfigurationListView"|Canvas.Top=174;Height=516
+HumpControllerMenu.xaml|Name="TracksDataListView"|Canvas.Top=174;Height=516
+UserNotes.xaml|Name="NotesComboBox"|Canvas.Top=48;Height=31;Width=425
+UserNotes.xaml|Name="DeleteButton"|Canvas.Top=48;FontSize=16;FontWeight=Bold
+UserNotes.xaml|Canvas.Top="72"|Canvas.Left=10;Width=580;Canvas.Top=87;Height=703
+UserNotes.xaml|<ScrollViewer Margin="5"|Margin=0
+UserNotes.xaml|Margin="10"|Margin=0
+LocoRVOptionsMenu.xaml|Name="HeadlightSetupGroupBox"|Canvas.Left=10
+LocoRVOptionsMenu.xaml|Name="HandbrakeGroupBox"|Canvas.Left=10
+LocoRVOptionsMenu.xaml|Name="HeadlightSingleMiddleButton"|Canvas.Left=10;Width=220
+LocoRVOptionsMenu.xaml|Name="FuelLevelBackgroundRectangle"|Canvas.Left=10;Height=31
+LocoRVOptionsMenu.xaml|Name="FuelLevelForegroundRectangle"|Canvas.Left=10;Height=31
+LocoRVOptionsMenu.xaml|Name="RefuelButton"|Canvas.Left=171;Width=62
+LocoRVOptionsMenu.xaml|Name="DestinationTagTextBox"|Canvas.Left=10;Canvas.Top=4;Height=31;Width=250
+LocoRVOptionsMenu.xaml|Name="FeedValveNumericUpDown"|Canvas.Left=10;Canvas.Top=10;Width=92;Height=31
+LocoRVOptionsMenu.xaml|Name="HepToggleSwitch"|Canvas.Top=82
+CarRVOptionsMenu.xaml|Name="HotAxleAlarm"|Canvas.Top=2;Height=47
+CarRVOptionsMenu.xaml|Name="WeightFullButton"|Width=64
+CarRVOptionsMenu.xaml|Name="WeightEmptyButton"|Canvas.Left=79;Width=64
+CarRVOptionsMenu.xaml|Name="CurrentWeightNumericUpDown"|Canvas.Left=151;Canvas.Top=10;Width=80;Height=31
+CarRVOptionsMenu.xaml|Name="DestinationTagTextBox"|Canvas.Top=4;Height=31
+TrainTaggerMenu.xaml|Name="OverrideSpeedLimitToggleSwitch"|Canvas.Top=78;Height=28
+TrainTaggerMenu.xaml|Name="OverrideSpeedLimitIntegerUpDown"|Canvas.Top=78;Height=28
+TrainTaggerMenu.xaml|Name="UseAllLocosButton"|Canvas.Top=10;Height=28
+TrainTaggerMenu.xaml|Name="UseOnlineLocosButton"|Height=28
+CrewAvatarMenu.xaml|Name="PlayerNameTextBox"|Height=28;Width=219
+CrewAvatarMenu.xaml|Name="ConductorNameTextBox"|Height=28;Width=219
+CrewAvatarMenu.xaml|Name="RentAConductorToggleSwitch"|Canvas.Top=7;Height=28
+CrewAvatarMenu.xaml|Name="GenerateConductorNameToggleSwitch"|Canvas.Top=43;Height=28
+CrewAvatarMenu.xaml|Name="ConductorAvatarImage"|Canvas.Top=48;Height=495
+TrackBulletinMenu.xaml|Name="RefreshButton"|Canvas.Left=10;Height=28
+TrackBulletinMenu.xaml|Name="NewBulletinSlowOrderButton"|Canvas.Top=31;Height=31
+TrackBulletinMenu.xaml|Name="NewBulletinFormBButton"|Height=31
+TrackBulletinMenu.xaml|Name="CreateButton"|Canvas.Top=69;Height=31;Canvas.Left=859
+ClientAITrainMenu.xaml|Name="TrafficGeneration_EnabledToggleButton"|Canvas.Top=41;Height=28
+ClientAITrainMenu.xaml|Content="Random AI Traffic Enabled"|Canvas.Top=41;Height=28
+ClientAITrainMenu.xaml|Name="SpawnNowButton"|Canvas.Top=41;Height=28
+ClientAITrainMenu.xaml|Name="TrafficGeneration_TrainClass_ListView"|Canvas.Left=718;Width=622
+RailDriverButtonMappingMenu.xaml|Content="Assigned"|Canvas.Top=36;Height=28
+RailDriverButtonMappingMenu.xaml|Content="Unassigned"|Canvas.Top=36;Height=28
+RailDriverButtonMappingMenu.xaml|Name="RailDriverFunctionsListBox"|Canvas.Top=64;Height=526
+MOWMenu.xaml|Name="BlueFlagLightButton"|Canvas.Top=205
+MOWMenu.xaml|Height="244" Width="270" Canvas.Left="10" Canvas.Top="34"|Height=249
+MOWMenu.xaml|Height="57"|Canvas.Top=299;Height=54
+MOWMenu.xaml|Canvas.Top="385"|Canvas.Top=369;Height=54
+MOWMenu.xaml|Canvas.Top="497"|Canvas.Top=506;Height=54
+SwitchListMenu.xaml|Content="Pick Ups"|Canvas.Top=14;Height=28
+SwitchListMenu.xaml|Name="ExportDataButton"|Canvas.Top=14;Height=28
+SwitchListMenu.xaml|Content="Set Outs"|Canvas.Top=359;Height=28
+ExitMenu.xaml|*FontWeight="Black"|FontWeight=Bold
+TruckMenu.xaml|Canvas.Top="186"|Canvas.Top=135
+RenumberUnitMenu.xaml|Name="NumberTextBox"|Canvas.Left=63;Canvas.Top=34;Height=31
+RenumberUnitMenu.xaml|Name="RenumberButton"|Canvas.Left=153
+CouplerMenu.xaml|Name="HandBrakeAppliedButton"|Width=94
+CouplerMenu.xaml|Name="HandBrakeReleasedButton"|Canvas.Left=109;Width=94
+KeyboardMenu.xaml|Name="DefaultButton"|Canvas.Left=326;Width=309
+AISavedTrainSelectionUI.xaml|Name="CloseButton"|Width=272
+AISavedTrainSelectionUI.xaml|Name="UseSelectedButton"|Canvas.Left=805;Width=273
+AIRVOptionsMenu.xaml|Name="StopImmediatelyButton"|Width=218
+# TMU's stats: heads left over a rule, names left, figures right in one column, within the buttons' column (446-596)
+TMUMenu.xaml|Content="Rail Units"|Canvas.Left=446;Width=150;HorizontalContentAlignment=Left;BorderBrush=#FF3A3C40;BorderThickness=0,0,0,1;FontWeight=Bold
+TMUMenu.xaml|Content="Empty Stats"|Canvas.Left=446;Width=150;HorizontalContentAlignment=Left;BorderBrush=#FF3A3C40;BorderThickness=0,0,0,1;FontWeight=Bold
+TMUMenu.xaml|Content="Loaded Stats"|Canvas.Left=446;Width=150;HorizontalContentAlignment=Left;BorderBrush=#FF3A3C40;BorderThickness=0,0,0,1;FontWeight=Bold
+TMUMenu.xaml|Content="Locos"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Content="Cars" Foreground|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Content="Total"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Content="Length Ft"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Canvas.Top="508" Width="108"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Canvas.Top="543" Width="108"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Canvas.Top="615" Width="108"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Canvas.Top="651" Width="108"|Canvas.Left=446;Width=90;HorizontalContentAlignment=Left
+TMUMenu.xaml|Name="LocoCountLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+TMUMenu.xaml|Name="CarCountLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+TMUMenu.xaml|Name="TotalCountLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+TMUMenu.xaml|Name="TrainLengthLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+TMUMenu.xaml|Name="EmptyWeightLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right;Canvas.Top=508
+TMUMenu.xaml|Name="EmptyHPTLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+TMUMenu.xaml|Name="LoadedWeightLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+TMUMenu.xaml|Name="LoadedHPTLabel"|Canvas.Left=536;Width=60;HorizontalContentAlignment=Right
+# Load\Save's description pane: its top with the list's (4), as tall as the list above the buttons
+LoadSaveMenu.xaml|Canvas.Left="534" Canvas.Top="17" Height="430"|Canvas.Top=4;Height=459
+# the AI route rules and loco road names: rows the game's code makes at FontSize 16, toggles 34 high
+# (AIGeneratedOptionsControl.cs:565-593, 802-843) - their canvases scaled by the type scale (0.75) to match the panel
+AIGeneratedOptionsControl.xaml|Name="LocationRulesCanvas"|RenderTransform=0.75,0,0,0.75,0,0
+AIGeneratedOptionsControl.xaml|Name="LocoRoadNamesCanvas"|RenderTransform=0.75,0,0,0.75,0,0

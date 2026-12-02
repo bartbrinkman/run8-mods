@@ -1,5 +1,4 @@
-/* dxgi.dll beside "Run-8 Train Simulator V3.exe", the way ReShade installs (Bart, 2026-10-31: "use only legit version.dll
-   behaviour like mods do"). version.dll beside the exe is never loaded (the game's .NET runtime takes it from System32);
+/* dxgi.dll beside "Run-8 Train Simulator V3.exe", the way ReShade installs. version.dll beside the exe is never loaded (the game's .NET runtime takes it from System32);
    dinput8.dll is loaded only late (no DirectInput at the main menu, seen 2026-10-31); dxgi.dll is loaded at start
    (SharpDX.DXGI by P/Invoke and System32's d3d11.dll by import, both searching the game's folder first). Every export,
    by name and ordinal as System32's dxgi.dll has them, is passed straight to it; the rest is hookload.h, the same as

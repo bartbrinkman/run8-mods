@@ -7,11 +7,9 @@ This document is for people who want to understand, check or change the mods. To
 | File | What it is |
 |---|---|
 | `dxgi.dll` | A small native DLL. It loads `R8Hook.dll` into the game. |
-| `R8Hook.dll` | The mods. A .NET Framework 4 library that runs inside the game. |
-| `R8Hook.names` | A map of the game's class and member names (see [Names](#names)). |
+| `R8Hook.dll` | The mods. A .NET Framework 4 library that runs inside the game. It holds the name map (see [Names](#names)), the shaders and the fonts. |
 | `R8Hook.ini` | Your settings. |
-| `R8Hook\beds\<Region>\*.bin` | The turnout beds, one file per tile. |
-| `R8Hook\wires\<Region>\` | The wires, as Run8 models (`.rn8`) and one texture (`wire.tx8`). |
+| `R8Hookheat.txt` | Where the radiators, fans and exhaust stacks are on each locomotive body (Heat Shimmer). |
 | `run8hook.log` | The log. Both DLLs write each step to it. |
 
 ## How the game loads the mods
@@ -33,58 +31,41 @@ The game's own objects must be changed on the game's thread. The mods therefore 
 
 ### The menu items
 
-Every 250 ms, each mod checks the game's **Options > Graphics** menu. The game builds that menu again for each session. If the item is missing, the mod puts it in, after **Vignette**. A click turns the mod on or off and writes the choice to `R8Hook.ini`.
+Every 250 ms, the mods check the game's menus. The game builds them again for each session. If an item is missing, the mods put it in again: **Bart's Highball** after **Vignette** in **Options > Graphics**, and **TSC-X** in **Controls**. A click calls the mod at once and writes the choice to `R8Hook.ini`.
 
-### Turnout Beds
+### Supersampling
 
-Run8 draws the roadbed of a tile as a few meshes. Each mesh has one vertex buffer and one index buffer on the graphics card.
+The game draws its scene into its own render targets and then into the window in a last pass. The mod makes the game's render targets and depth buffer 2, 3 or 4 times the window's size and replaces the pixel shader of that last pass: it averages each block of pixels (in linear light) into one window pixel. The game's own anti-aliasing is off meanwhile.
 
-For each loaded tile that has a file in `R8Hook\beds\<Region>`, the mod:
+### Switches: Ballast Blend
 
-1. Reads the tile's file.
-2. Finds the game's bed triangles that lie inside our beds. A triangle counts when its middle lies inside one of our triangles, seen from above, and within 1 m in height.
-3. Removes those triangles and adds ours to the mesh that lost the most.
-4. Makes new vertex and index buffers on the game's graphics device and puts them in place of the old ones. It keeps the old buffers.
+Run8 draws the roadbed of a tile as a few meshes. At a switch, the beds of the legs overlap. For each loaded tile, the mod reads the beds' vertices once on the game's thread. In the background, it finds the beds that lie on each other (also across a tile's edge, with the loaded neighbor tiles) and marks each vertex with its partner bed and its side. The game's thread then puts the new vertex buffers in place. A replaced pixel shader reads the marks: up to the frog each bed keeps its own side, past the frog the two beds cross-fade. When you turn it off, the mod puts the game's own buffers back.
 
-The mod does one tile per step, because one tile takes about 0.1 to 0.5 seconds. When you turn it off, it puts the old buffers back.
+### Switches: Points and Guard Rails
 
-The region's name comes from the game. A region without a folder in `R8Hook\beds` stays as it is.
+The game builds each switch's moving rails and its guard rails as meshes in the tile's rail buffers. The mod rebuilds those few meshes: over the point's length, each point is cut along a plane to a thin tip against its stock rail. The ends of the guard rails and the frog's wing rails are bent away from the running rail over their last 0.6 m, and the frog's wedge is made wider under them.
 
-### Power Lines
+### Ground Texture Occlusion
 
-Each wire span is a Run8 model (`.rn8`), in chunks of 100 m. The mod adds them to each loaded tile through the game's own call for scenery models. The game then culls, lights and shadows the wires the same way as all other scenery.
+The mod replaces the pixel shaders of the game's roadbed and terrain passes. For the ballast, it makes a height map from the game's own bed texture (light stones high, dark gaps low, the ties flat on top) and marches the view's ray through it, with the stones' own shadow. For the ground, it blends the terrain's textures by their weights smoothly, where the game switches between them.
 
-The mod adds at most 24 chunks every 250 ms. When you turn it off, it takes the chunks out of the tiles' scenery lists.
+### Heat Shimmer
 
-## The data files
+The mod replaces the pixel shader of the game's haze pass, which reads the scene and its depth. Before the haze, each pixel's ray goes through the hot air over the nearby locomotives (at most 48 columns, within 1000 m) and the scene behind is read a little off, by noise that rises with the air. A column's strength follows its engine's rpm. Things in front of the hot air do not move.
 
-The data comes from the game's track and scenery data. A separate tool, not in this repository, makes it.
+### Bart's UI Style
 
-### A beds file
+The game's menus and windows are Noesis XAML. The mod gives the game its own XAML for the styles and some menus, through Noesis's XAML provider, at the start of Run8.
 
-`R8Hook\beds\<Region>\<tile x>_<tile z>.bin` is little-endian. It holds a list of track sections, one after the other. Each section is:
+### TSC-X
 
-| Field | Type |
-|---|---|
-| Length of the route name | int32 |
-| Route name | UTF-8 bytes |
-| Section id | int32 |
-| Vertex count | int32 |
-| Index count | int32 |
-| Vertices: x, y, z, nx, ny, nz, u, v | 8 × float32 each |
-| Indices, three per triangle | int32 each |
-
-Positions are in the tile's frame, in the game's meters: x east, y up, z south. The mod makes the tangent and binormal from the uv.
-
-### The wires
-
-`R8Hook\wires\<Region>\` holds the spans as Run8 models in the game's `.rn8` format and the wire texture `wire.tx8`. Each wire sags 2% of its length, has 8 pieces and is 2 cm wide. It is made of two crossed strips, so you can see it from any side.
+The game reads a RailDriver through PI Engineering's library. The mod makes a RailDriver device of its own, reads the TSC-X through Windows' HID API, and feeds the game the RailDriver's report from the TSC-X's levers and buttons.
 
 ## Names
 
 Run8's code is obfuscated: its classes and members have short random names, such as `XNP` or `VYP`. A new build of Run8 can give them other names.
 
-The mods use the names of one older build. `R8Hook.names` maps those names to the names in Run8 3.6. At start, the log shows how many names it mapped, for example `names: 613 classes renamed`. Without the file, the mods use the names as they are.
+The mods use the names of one older build. A map in `R8Hook.dll` turns those names into the names in Run8 3.6. At start, the log shows how many names it mapped, for example `names: 613 classes renamed`.
 
 ## Settings
 
@@ -92,6 +73,13 @@ The mods use the names of one older build. `R8Hook.names` maps those names to th
 
 | Line | Meaning |
 |---|---|
-| `beds=0` | Turnout Beds off. Any other value, or no line, means on. |
-| `wires=0` | Power Lines off. Any other value, or no line, means on. |
+| `beds=0` | Switches: Ballast Blend off. |
+| `blades=0` | Switches: Points and Guard Rails off. |
+| `relief=0` | Ground Texture Occlusion off. |
+| `heat=0` | Heat Shimmer off. |
+| `uistyle=0` | Bart's UI Style off, from the next start. |
+| `ss=1` to `ss=4` | Supersampling: off, 2x, 3x or 4x. |
+| `tscx=1` | Use TSC-X. `tscx.<lever>=<input>` maps a lever, with `!` after the number to invert it. |
 | `control=1` | Turn on the command port. See [the command API](api.md). It is off without this line. |
+
+For the items that are on by default, any other value, or no line, means on.
