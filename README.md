@@ -80,7 +80,7 @@ The mod gives Run8's menus, windows and messages a dark, flat look with the Sofi
 
 To see the game's own look, turn **Bart's UI Style** off and start Run8 again.
 
-![The Graphics menu, without and with Bart's UI Style](screenshots/ui-style-v2.jpg)
+![The Graphics menu in Bart's UI Style](screenshots/ui-style-v3.jpg)
 
 ## TSC-X
 
