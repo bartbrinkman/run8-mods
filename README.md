@@ -52,13 +52,13 @@ In each picture, the top half is Run8 without the mod. The bottom half is with t
 
 Run8 lays one roadbed under each leg of a switch. Through the switch, the two beds lie on top of each other. You see the edge of the top bed, and the ties of the two beds cross. The mod lets each bed keep its own side and fades the two beds into each other past the frog.
 
-![A switch, without and with Ballast Blend](screenshots/switch-ballast-blend.jpg)
+![A switch, without and with Ballast Blend](screenshots/switch-ballast-blend-v2.jpg)
 
 ## Switches: Points and Guard Rails
 
 In Run8, the switch points are full rails with a square end. The mod tapers each point to a thin tip against its stock rail, as on a real switch.
 
-![Switch points, without and with the mod](screenshots/switch-points.jpg)
+![Switch points, without and with the mod](screenshots/switch-points-v2.jpg)
 
 At the frog, Run8's guard rails and wing rails are straight with square ends. The mod bends their ends away from the running rail, so the flangeway opens at each end, as on a real switch.
 
@@ -66,7 +66,7 @@ At the frog, Run8's guard rails and wing rails are straight with square ends. Th
 
 Run8 draws the ballast as a flat picture. The mod gives it depth: the stones stand up, the gaps between them are dark, and the ties sit on top. You see this up to about 65 m from the camera.
 
-![Ballast, without and with Ground Texture Occlusion](screenshots/ground-occlusion-ballast.jpg)
+![Ballast, without and with Ground Texture Occlusion](screenshots/ground-occlusion-ballast-v2.jpg)
 
 ## Heat Shimmer
 
@@ -88,7 +88,7 @@ The mod gives Run8's menus, windows and messages a dark, flat look with the Sofi
 
 To see the game's own look, turn **Bart's UI Style** off and start Run8 again.
 
-![The Graphics menu, without and with Bart's UI Style](screenshots/ui-style.jpg)
+![The Graphics menu, without and with Bart's UI Style](screenshots/ui-style-v2.jpg)
 
 ## TSC-X
 
