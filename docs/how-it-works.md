@@ -59,7 +59,7 @@ The game's menus and windows are Noesis XAML. The mod gives the game its own XAM
 
 ### TSC-X
 
-The game reads a RailDriver through PI Engineering's library. The mod makes a RailDriver device of its own, reads the TSC-X through Windows' HID API, and feeds the game the RailDriver's report from the TSC-X's levers and buttons.
+The game reads a RailDriver through PI Engineering's library. The mod makes a RailDriver device of its own, reads the TSC-X through Windows' HID API, and feeds the game the RailDriver's report: each lever scaled onto the game's own calibration points, the headlights and the bail from their functions. A report goes to the game at each change, at most every 15 ms. The other functions go through the game's own cab control device (`CabControlDevice_UDP`): the mod sends each one as that device's UDP message. If you turned the game's device on, the mod sends to it; else it starts one of its own on port 18890.
 
 ## Names
 
@@ -79,7 +79,7 @@ The mods use the names of one older build. A map in `R8Hook.dll` turns those nam
 | `heat=0` | Heat Shimmer off. |
 | `uistyle=0` | Bart's UI Style off, from the next start. |
 | `ss=1` to `ss=4` | Supersampling: off, 2x, 3x or 4x. |
-| `tscx=1` | Use TSC-X. `tscx.<lever>=<input>` maps a lever, with `!` after the number to invert it. |
+| `tscx=1` | Use TSC-X. `tscx.<lever>=<input>` maps a lever (`!` after the number: inverted; `none`: no lever). `tscx.fn.<function>=<button>` gives a function a button (`none`: no button). |
 | `control=1` | Turn on the command port. See [the command API](api.md). It is off without this line. |
 
 For the items that are on by default, any other value, or no line, means on.

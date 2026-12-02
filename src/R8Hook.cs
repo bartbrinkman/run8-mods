@@ -933,7 +933,6 @@ namespace R8Hook {
       });
 #if GFX
       if (a[0] == "tscx") return OnGame(() => {
-        if (a.Length > 1 && a[1] == "window") { TscxWindow(); return "ok the TSC-X window"; }
         int[] v; int[] b; string n; lock (tscxLock) { v = (int[])tscxVals.Clone(); b = tscxButtons.OrderBy(x => x).ToArray(); n = string.Join(",", tscxAxes.Select(x => x.name)); }
         var gkp = F(T("A.KR"), "L").GetValue(null); bool stands = gkp != null && tscxDev != null && ReferenceEquals(F(gkp.GetType(), "HG").GetValue(gkp), tscxDev);
         string rd = gkp == null ? "" : " railDriver rev " + gkp.GetType().GetProperty("reverser", Any).GetValue(gkp, null) + " thr " + gkp.GetType().GetProperty("throttle", Any).GetValue(gkp, null);
