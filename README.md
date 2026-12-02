@@ -46,7 +46,7 @@ If you installed an older version: delete `R8Hook.names` and the `R8Hook` folder
 
 A change shows at once, except **Bart's UI Style**, which changes at the next start of Run8. The game keeps your choices in `R8Hook.ini`.
 
-In each picture, the left half is Run8 without the mod. The right half is with the mod.
+In each picture, the top half is Run8 without the mod. The bottom half is with the mod.
 
 ## Switches: Ballast Blend
 
