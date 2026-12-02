@@ -91,7 +91,7 @@ The TSC-X is a desk controller with cab levers and buttons. The mod lets Run8 us
 
 **Levers**: for each cab lever, select the TSC-X lever that moves it, and select **Invert** if it works the other way. By default, X is the throttle, Y the train brake and Z the independent brake, all inverted. Each lever covers the game's whole range: at rest it gives release, idle or neutral; moved all the way, it gives emergency, full independent or full throttle. The ends come from the game's RailDriver calibration (**Controls > RailDriver > Calibrate**). The throttle and the dynamic brake can each have their own TSC-X lever.
 
-**Functions**: for each cab function, select the TSC-X button that does it. By default, button 1 is the alerter, button 2 the horn and button 3 the bell. The list holds the cab, lights, engine and electrical, DPU and radio functions. A push button, such as the horn, works while you hold it. A switch, such as a breaker or the wipers, moves one step on each press.
+**Functions**: for each cab function, select the TSC-X button that does it. The list holds the cab, lights, engine and electrical, DPU and radio functions. A push button, such as the horn, works while you hold it. A switch, such as a breaker or the wipers, moves one step on each press.
 
 While the TSC-X window is open, the TSC-X does nothing in the game.
 
