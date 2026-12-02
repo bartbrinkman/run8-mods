@@ -2,6 +2,8 @@
 
 Bart's Highball is a mod for Run8 Train Simulator V3. It adds a **Bart's Highball** menu to the game's **Options > Graphics** menu, a **TSC-X** menu to **Controls**, and a new look for the game's menus.
 
+Run8 is made to run well on modest PCs, so it leaves some quality on the table. If your PC is not a potato, it has power to spare for a better-looking game. That is mostly what this mod is about: smooth edges, switches that look like real switches, ballast with depth, and hot air over the locomotives. Each improvement is its own item, which you can turn on or off. You choose how much of your PC's power goes to them.
+
 The mod does not change any of Run8's own files. It works in memory while the game runs. To remove it, you delete the files you added.
 
 ## What you need
