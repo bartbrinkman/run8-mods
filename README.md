@@ -48,6 +48,12 @@ A change shows at once, except **Bart's UI Style**, which changes at the next st
 
 In each picture, the left half is Run8 without the mod. The right half is with the mod.
 
+## Supersampling
+
+Thin lines such as fences, towers and grilles break up and flicker in Run8. Supersampling keeps edges smooth and thin lines whole.
+
+![Supersampling, without and with](screenshots/supersampling.jpg)
+
 ## Switches: Ballast Blend
 
 Run8 lays one roadbed under each leg of a switch. Through the switch, the two beds lie on top of each other. You see the edge of the top bed, and the ties of the two beds cross. The mod lets each bed keep its own side and fades the two beds into each other past the frog.
