@@ -2,7 +2,7 @@
 
 `R8Hook.dll` has a small command interface for tools and tests. A program on the same PC can use it to read the running game, move its camera, take screenshots, start sessions and drive trains.
 
-The interface is **off by default**. The mods do not need it.
+The interface is **off by default**. The mod does not need it.
 
 ## Turn it on
 
@@ -61,7 +61,7 @@ Run8 divides each region into tiles. A place is a tile (`tx`, `tz`) and a positi
 
 ## Commands
 
-The game's names in these commands, such as `JDP` or `CVP`, are the obfuscated names that the mods use. See [Names](how-it-works.md#names).
+The game's names in these commands, such as `JDP` or `CVP`, are the obfuscated names that the mod uses.
 
 ### General
 
@@ -120,7 +120,7 @@ The game's names in these commands, such as `JDP` or `CVP`, are the obfuscated n
 | `ds [<route name or id>]` | The dispatcher screens: the list, or one opened. |
 | `mow <type>\|delete` | The MOW menu (F6): places an object at the camera, such as `YellowFlag`, or removes the nearest one. |
 
-### The mods
+### The mod's parts
 
 | Command | Answer |
 |---|---|

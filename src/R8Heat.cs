@@ -5,7 +5,7 @@
 // own Haze pass (Haze.tkb: ColorMap, DepthMap and IVP, the pixel's place relative to the camera, VYP.cs:2496-2501), its
 // pixel shader ours: the shimmer's offset first, then the game's haze unchanged. The game's handles to the pass's
 // parameters fetched again (VYP.MG) when ours replaces it, as the supersampling's final pass does (R8Gfx.cs).
-// The sources: R8Hook\heat.txt (tools/r8heatdata.js from the port's data/fans.json and vehicles.json: per body its
+// The sources: heat.txt, built into the dll (tools/r8heatdata.js from the port's data/fans.json and vehicles.json: per body its
 // fans, radiator sections and stacks in the body's frame). Each a column of hot air rising heatRise m from its top,
 // widening; the nearest HEAT_MAX columns within heatRange of the camera, of locomotives whose engine runs or cranks, as the smoke (QDP.HF || QF). Its strength
 // and rise by the engine's load as the port's r8HeatOf: VJ (rpm over its top), the rpm over its target (GJ / VR). Not
@@ -108,9 +108,13 @@ technique11 Haze { pass Pass0 { VertexShader = null; PixelShader = compile ps_5_
     static void HeatErr(Exception e) { var m = (e.InnerException ?? e).Message; if (m != heatErr) Log("Heat shimmer: " + m); heatErr = m; }
     static void HeatLoad() {
       heatBodies = new Dictionary<string, float[][]>();
-      var f = Path.Combine(dir, "R8Hook", "heat.txt"); if (!File.Exists(f)) { Log("Heat shimmer: no R8Hook\\heat.txt (tools/r8heatdata.js)"); return; }
+      string[] lines;
+      using (var st = typeof(Hook).Assembly.GetManifestResourceStream("heat.txt")) {
+        if (st == null) { Log("Heat shimmer: no heat.txt in the dll (tools/r8heatdata.js)"); return; }
+        using (var rd = new StreamReader(st)) lines = rd.ReadToEnd().Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+      }
       var inv = System.Globalization.CultureInfo.InvariantCulture;
-      foreach (var line in File.ReadAllLines(f)) {
+      foreach (var line in lines) {
         var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); if (w.Length < 2) continue;
         var src = new List<float[]> { new[] { float.Parse(w[1], inv) } };
         for (int i = 2; i < w.Length;) {

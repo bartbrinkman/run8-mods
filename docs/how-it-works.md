@@ -1,18 +1,17 @@
-# How the mods work
+# How Bart's Highball works
 
-This document is for people who want to understand, check or change the mods. To install them, read the [README](../README.md).
+This document is for people who want to understand, check or change the mod. To install it, read the [README](../README.md).
 
 ## The parts
 
 | File | What it is |
 |---|---|
 | `dxgi.dll` | A small native DLL. It loads `R8Hook.dll` into the game. |
-| `R8Hook.dll` | The mods. A .NET Framework 4 library that runs inside the game. It holds the name map (see [Names](#names)), the shaders and the fonts. |
+| `R8Hook.dll` | The mod. A .NET Framework 4 library that runs inside the game. It holds the shaders, the fonts, a map of the game's names and where each locomotive's radiators and stacks are (Heat Shimmer). |
 | `R8Hook.ini` | Your settings. |
-| `R8Hookheat.txt` | Where the radiators, fans and exhaust stacks are on each locomotive body (Heat Shimmer). |
 | `run8hook.log` | The log. Both DLLs write each step to it. |
 
-## How the game loads the mods
+## How the game loads the mod
 
 Run8 is a .NET program that draws with Direct3D 11. At start, it loads `dxgi.dll`. Windows looks for a DLL in the program's own folder first, so it finds our `dxgi.dll`. ReShade and many other mods use the same method.
 
@@ -27,11 +26,11 @@ In any other program, `dxgi.dll` only passes the calls on. The source is in `src
 
 `R8Hook.dll` reads and changes the game's objects through .NET reflection. It does not patch the game's code and it does not write the game's files.
 
-The game's own objects must be changed on the game's thread. The mods therefore send their work to the game's main window (`Form.BeginInvoke`). Each step is small, so the game keeps running smoothly.
+The game's own objects must be changed on the game's thread. The mod therefore sends its work to the game's main window (`Form.BeginInvoke`). Each step is small, so the game keeps running smoothly.
 
 ### The menu items
 
-Every 250 ms, the mods check the game's menus. The game builds them again for each session. If an item is missing, the mods put it in again: **Bart's Highball** after **Vignette** in **Options > Graphics**, and **TSC-X** in **Controls**. A click calls the mod at once and writes the choice to `R8Hook.ini`.
+Every 250 ms, the mod checks the game's menus. The game builds them again for each session. If an item is missing, the mod puts it in again: **Bart's Highball** after **Vignette** in **Options > Graphics**, and **TSC-X** in **Controls**. A click calls the mod at once and writes the choice to `R8Hook.ini`.
 
 ### Supersampling
 
@@ -60,12 +59,6 @@ The game's menus and windows are Noesis XAML. The mod gives the game its own XAM
 ### TSC-X
 
 The game reads a RailDriver through PI Engineering's library. The mod makes a RailDriver device of its own, reads the TSC-X through Windows' HID API, and feeds the game the RailDriver's report: each lever scaled onto the game's own calibration points, the headlights and the bail from their functions. A report goes to the game at each change, at most every 15 ms. The other functions go through the game's own cab control device (`CabControlDevice_UDP`): the mod sends each one as that device's UDP message. If you turned the game's device on, the mod sends to it; else it starts one of its own on port 18890.
-
-## Names
-
-Run8's code is obfuscated: its classes and members have short random names, such as `XNP` or `VYP`. A new build of Run8 can give them other names.
-
-The mods use the names of one older build. A map in `R8Hook.dll` turns those names into the names in Run8 3.6. At start, the log shows how many names it mapped, for example `names: 613 classes renamed`.
 
 ## Settings
 
